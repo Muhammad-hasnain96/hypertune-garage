@@ -5,11 +5,29 @@
     scroll-behavior: smooth;
     color-scheme: dark;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   }
+
+  button, a, select, input, textarea {
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Custom scrollbar for dark automotive UI */

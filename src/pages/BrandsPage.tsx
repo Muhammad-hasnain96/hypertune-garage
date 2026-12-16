@@ -40,13 +40,13 @@ export function BrandsPage() {
 
         {/* Filter Controls */}
         <div className="mt-7 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar lg:flex-wrap lg:overflow-visible lg:pb-0">
             {REGIONS.map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRegion(r)}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                   region === r
                     ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
                     : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white'

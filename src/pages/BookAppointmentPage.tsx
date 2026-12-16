@@ -228,7 +228,7 @@ export function BookAppointmentPage() {
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
       <Breadcrumb items={[{ label: 'Book Appointment' }]} />
 
-      <div className="rounded-3xl border border-slate-800 bg-[#070b12] p-6 sm:p-10 shadow-2xl">
+      <div className="rounded-3xl border border-slate-800 bg-[#070b12] p-4 sm:p-10 shadow-2xl">
         <div className="flex flex-col gap-4 border-b border-slate-800 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
@@ -239,7 +239,7 @@ export function BookAppointmentPage() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-bold">
+          <div className="grid w-full grid-cols-3 gap-1.5 text-[11px] font-bold sm:flex sm:w-auto sm:items-center sm:gap-2 sm:text-xs">
             {[
               { num: 1, label: '01. Vehicle' },
               { num: 2, label: '02. Schedule' },
@@ -249,7 +249,7 @@ export function BookAppointmentPage() {
                 key={s.num}
                 type="button"
                 onClick={() => setStep(s.num as 1 | 2 | 3)}
-                className={`rounded-xl px-3 py-2 transition-colors cursor-pointer ${
+                className={`truncate rounded-xl px-2 py-2 text-center transition-colors cursor-pointer sm:px-3 ${
                   step === s.num
                     ? 'bg-cyan-500 text-slate-950'
                     : step > s.num
@@ -270,13 +270,13 @@ export function BookAppointmentPage() {
               <p className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-cyan-400">
                 Select Vehicle Manufacturer (28 Brands + Other)
               </p>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-7">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 md:grid-cols-7">
                 {BRANDS.map((b) => (
                   <button
                     key={b.id}
                     type="button"
                     onClick={() => setBrandName(b.name)}
-                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                    className={`truncate rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
                       brandName === b.name
                         ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
                         : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
@@ -392,7 +392,7 @@ export function BookAppointmentPage() {
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-400 cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-3.5 text-sm font-bold text-slate-950 hover:bg-cyan-400 sm:w-auto cursor-pointer"
               >
                 <span>Next: Branch &amp; Schedule</span>
                 <ArrowRight className="h-4 w-4" />
@@ -454,13 +454,13 @@ export function BookAppointmentPage() {
                 <p className="mb-1.5 block text-xs font-semibold text-slate-300">
                   Preferred Arrival Slot
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                   {TIME_SLOTS.map((slot) => (
                     <button
                       key={slot}
                       type="button"
                       onClick={() => setTimeSlot(slot)}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                      className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold sm:text-center cursor-pointer ${
                         timeSlot === slot
                           ? 'border-cyan-400 bg-cyan-500 text-slate-950'
                           : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700'
@@ -473,11 +473,11 @@ export function BookAppointmentPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:border-slate-600 cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:border-slate-600 sm:w-auto cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back</span>
@@ -485,7 +485,7 @@ export function BookAppointmentPage() {
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-400 cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-400 sm:w-auto cursor-pointer"
               >
                 <span>Next: Contact &amp; Review</span>
                 <ArrowRight className="h-4 w-4" />
@@ -572,11 +572,11 @@ export function BookAppointmentPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:border-slate-600 cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:border-slate-600 sm:w-auto cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back</span>
@@ -585,7 +585,7 @@ export function BookAppointmentPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-7 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/20 hover:bg-cyan-400 disabled:opacity-60 cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-7 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/20 hover:bg-cyan-400 disabled:opacity-60 sm:w-auto cursor-pointer"
               >
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarCheck className="h-4 w-4" />}
                 <span>{submitting ? 'Saving Appointment...' : 'Confirm Appointment'}</span>

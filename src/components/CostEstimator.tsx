@@ -36,7 +36,7 @@ export function CostEstimator() {
   }, [brand, service]);
 
   return (
-    <section className="rounded-3xl border border-slate-800 bg-gradient-to-br from-[#070b12] via-[#0b1220] to-[#070b12] p-6 sm:p-10 shadow-2xl">
+    <section className="rounded-3xl border border-slate-800 bg-gradient-to-br from-[#070b12] via-[#0b1220] to-[#070b12] p-4 sm:p-10 shadow-2xl">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-400">
@@ -59,7 +59,7 @@ export function CostEstimator() {
             <label className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-cyan-400">
               1. Select Vehicle Make (28 Brands)
             </label>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
               {BRANDS.map((b) => {
                 const active = b.id === selectedBrandId;
                 return (
@@ -67,7 +67,7 @@ export function CostEstimator() {
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedBrandId(b.id)}
-                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                    className={`truncate rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
                       active
                         ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300 shadow-sm shadow-cyan-500/20'
                         : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-white'

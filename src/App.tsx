@@ -31,7 +31,7 @@ export function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
-      <div className="flex min-h-screen flex-col bg-[#030712] text-slate-100">
+      <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#030712] pb-16 text-slate-100 sm:pb-0">
         <Navbar onOpenSearch={() => setSearchOpen(true)} />
         <main className="flex-1">
           <Routes>

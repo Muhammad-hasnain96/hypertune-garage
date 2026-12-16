@@ -28,7 +28,7 @@ export function ServicesPage() {
         </p>
 
         {/* 12 Category Tabs */}
-        <div className="mt-7 flex flex-wrap gap-2">
+        <div className="mt-7 flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
           {SERVICE_CATEGORIES.map((cat) => {
             const active = activeCategory === cat;
             return (
@@ -36,7 +36,7 @@ export function ServicesPage() {
                 key={cat}
                 type="button"
                 onClick={() => setActiveCategory(cat)}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                   active
                     ? 'border-cyan-400 bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
                     : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white'

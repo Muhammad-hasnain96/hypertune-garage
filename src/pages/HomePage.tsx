@@ -40,17 +40,17 @@ export function HomePage() {
               Dealer-level factory diagnostics, self-healing TPU Paint Protection Film, engine overhauls, and hybrid/EV servicing in Islamabad — engineered for European, Japanese, Korean, and Chinese vehicles.
             </p>
 
-            <div className="mt-8 flex flex-wrap gap-3.5">
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-3.5">
               <Link
                 to="/book-appointment/"
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/25 transition-all hover:bg-cyan-400"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/25 transition-all hover:bg-cyan-400 sm:w-auto"
               >
                 <CalendarCheck className="h-4 w-4" />
                 <span>Book Workshop Appointment</span>
               </Link>
               <Link
                 to="/brands/"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:border-cyan-500/60 hover:text-cyan-300"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:border-cyan-500/60 hover:text-cyan-300 sm:w-auto"
               >
                 <span>Explore 28 Brands</span>
                 <ArrowRight className="h-4 w-4" />
@@ -59,7 +59,7 @@ export function HomePage() {
                 href={getWhatsAppUrl('Assalam-o-Alaikum HyperTune Garage, I want to book a service or get a quote.')}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-5 py-3.5 text-sm font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-5 py-3.5 text-sm font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20 sm:w-auto"
               >
                 <MessageCircle className="h-4 w-4" />
                 <span>WhatsApp Specialist</span>

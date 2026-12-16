@@ -73,7 +73,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/85 px-4 pt-16 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/85 px-3 pt-4 backdrop-blur-md sm:px-4 sm:pt-16"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
