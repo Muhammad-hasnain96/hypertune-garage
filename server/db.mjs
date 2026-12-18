@@ -1,93 +1,283 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createClient } from '@libsql/client';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hashPassword } from './auth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = process.env.VERCEL
-  ? path.join('/tmp', 'hypertune.db')
-  : path.join(__dirname, 'hypertune.db');
 
-export const db = new DatabaseSync(dbPath);
+function getClientConfig() {
+  if (process.env.TURSO_DATABASE_URL) {
+    return {
+      url: process.env.TURSO_DATABASE_URL,
+      authToken: process.env.TURSO_AUTH_TOKEN,
+    };
+  }
+  if (process.env.VERCEL) {
+    return { url: 'file:/tmp/hypertune.db' };
+  }
+  const localPath = path.join(__dirname, 'hypertune.db').replace(/\\/g, '/');
+  return { url: `file:${localPath}` };
+}
 
-db.exec(`
-  PRAGMA journal_mode = WAL;
+export const client = createClient(getClientConfig());
 
-  CREATE TABLE IF NOT EXISTS appointments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    reference_id TEXT NOT NULL UNIQUE,
-    brand TEXT NOT NULL,
-    model_variant TEXT DEFAULT '',
-    model_year TEXT NOT NULL,
-    powertrain TEXT NOT NULL,
-    service_slug TEXT NOT NULL,
-    service_title TEXT NOT NULL,
-    branch TEXT NOT NULL,
-    preferred_date TEXT NOT NULL,
-    time_slot TEXT NOT NULL,
-    customer_name TEXT NOT NULL,
-    customer_phone TEXT NOT NULL,
-    notes TEXT DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'pending',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
+export async function queryAll(sql, args = []) {
+  const res = await client.execute({ sql, args });
+  return res.rows.map((r) => ({ ...r }));
+}
 
-  CREATE TABLE IF NOT EXISTS inquiries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    phone TEXT NOT NULL,
-    message TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'new',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
+export async function queryOne(sql, args = []) {
+  const res = await client.execute({ sql, args });
+  return res.rows[0] ? { ...res.rows[0] } : null;
+}
 
-  CREATE TABLE IF NOT EXISTS testimonials (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    vehicle TEXT NOT NULL,
-    service TEXT NOT NULL,
-    rating INTEGER NOT NULL DEFAULT 5,
-    quote TEXT NOT NULL,
-    date_label TEXT NOT NULL DEFAULT 'Just now',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-`);
+export async function execute(sql, args = []) {
+  const res = await client.execute({ sql, args });
+  return {
+    rowsAffected: res.rowsAffected,
+    lastInsertRowid: res.lastInsertRowid !== undefined ? Number(res.lastInsertRowid) : null,
+  };
+}
 
-const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM testimonials').get();
-if (existingCount && existingCount.cnt === 0) {
-  const insert = db.prepare(`
-    INSERT INTO testimonials (name, vehicle, service, rating, quote, date_label)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `);
-  insert.run(
-    'Usman Tariq',
-    'BMW 530i (G30)',
-    'ISTA+ Diagnostics & Cooling Overhaul',
-    5,
-    'Other workshops wanted to replace half my engine. HyperTune traced the coolant leak with a pressure test, fixed the housing cleanly, and coded out my warning lights.',
-    '2 weeks ago'
-  );
-  insert.run(
-    'Hamza Qureshi',
-    'Haval H6 HEV',
-    'Full Body 10-Mil Gloss PPF',
-    5,
-    'Zero visible seams and super clean edges around the badges. Their Sector O-9 studio is genuinely dust-free and professional.',
-    '1 month ago'
-  );
-  insert.run(
-    'Dr. Ayesha Mahmood',
-    'Toyota Prius 1.8',
-    'Hybrid Battery & AC Service',
-    5,
-    'Transparent pricing in PKR before starting work. They cleaned my hybrid fan, balanced two weak cells, and my AC is freezing cold again.',
-    '1 month ago'
-  );
-  insert.run(
-    'Saadullah Khan',
-    'Range Rover Sport',
-    'Air Suspension & Ceramic Coating',
-    5,
-    'Finally a workshop in Islamabad that understands JLR Pathfinder diagnostics without guesswork. Highly recommended.',
-    '2 months ago'
-  );
+export async function logAudit({ user, action, entity, entityId = null, details = '' }) {
+  try {
+    await execute(
+      `INSERT INTO audit_logs (user_id, username, role, action, entity, entity_id, details)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        user?.id ?? null,
+        user?.username ?? 'system',
+        user?.role ?? 'system',
+        action,
+        entity,
+        entityId !== null ? String(entityId) : null,
+        typeof details === 'string' ? details : JSON.stringify(details),
+      ]
+    );
+  } catch {
+    // Do not break main operation if audit insert fails
+  }
+}
+
+let initPromise = null;
+
+export function ensureDbReady() {
+  if (!initPromise) {
+    initPromise = runMigrationsAndSeed().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+async function runMigrationsAndSeed() {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS appointments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reference_id TEXT NOT NULL UNIQUE,
+      brand TEXT NOT NULL,
+      model_variant TEXT DEFAULT '',
+      model_year TEXT NOT NULL,
+      powertrain TEXT NOT NULL,
+      service_slug TEXT NOT NULL,
+      service_title TEXT NOT NULL,
+      branch TEXT NOT NULL,
+      preferred_date TEXT NOT NULL,
+      time_slot TEXT NOT NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      notes TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS testimonials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      vehicle TEXT NOT NULL,
+      service TEXT NOT NULL,
+      rating INTEGER NOT NULL DEFAULT 5,
+      quote TEXT NOT NULL,
+      date_label TEXT NOT NULL DEFAULT 'Just now',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      full_name TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('owner', 'cashier', 'mechanic')),
+      password_hash TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      username TEXT NOT NULL,
+      role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      entity TEXT NOT NULL,
+      entity_id TEXT,
+      details TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS customers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL DEFAULT 'retail' CHECK(type IN ('retail', 'shopkeeper', 'walk_in')),
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      address TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      balance REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS vehicles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL,
+      plate_number TEXT NOT NULL,
+      brand TEXT NOT NULL,
+      model TEXT NOT NULL,
+      year TEXT DEFAULT '',
+      chassis_no TEXT DEFAULT '',
+      color TEXT DEFAULT '',
+      mileage INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS ledger_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL,
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('debit', 'credit')),
+      amount REAL NOT NULL,
+      payment_method TEXT DEFAULT 'cash',
+      description TEXT NOT NULL,
+      created_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS parts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      brand TEXT DEFAULT '',
+      compatible_vehicle TEXT DEFAULT '',
+      rack_location TEXT DEFAULT '',
+      purchase_price REAL NOT NULL DEFAULT 0,
+      retail_price REAL NOT NULL DEFAULT 0,
+      wholesale_price REAL NOT NULL DEFAULT 0,
+      stock_qty INTEGER NOT NULL DEFAULT 0,
+      min_stock_alert INTEGER NOT NULL DEFAULT 5,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS stock_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      part_id INTEGER NOT NULL,
+      movement_type TEXT NOT NULL CHECK(movement_type IN ('restock', 'transfer', 'damage', 'return', 'sale', 'job_card')),
+      qty_change INTEGER NOT NULL,
+      from_location TEXT DEFAULT '',
+      to_location TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (part_id) REFERENCES parts(id) ON DELETE CASCADE
+    )`,
+  ];
+
+  for (const sql of statements) {
+    await client.execute(sql);
+  }
+
+  // Seed default users
+  const userCount = await queryOne('SELECT COUNT(*) AS cnt FROM users');
+  if (!userCount || Number(userCount.cnt) === 0) {
+    await execute(
+      'INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)',
+      ['owner', 'Workshop Owner', 'owner', hashPassword('owner123')]
+    );
+    await execute(
+      'INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)',
+      ['cashier', 'Front Desk Cashier', 'cashier', hashPassword('cashier123')]
+    );
+    await execute(
+      'INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)',
+      ['mechanic', 'Senior Mechanic', 'mechanic', hashPassword('mechanic123')]
+    );
+  }
+
+  // Seed testimonials
+  const tCount = await queryOne('SELECT COUNT(*) AS cnt FROM testimonials');
+  if (!tCount || Number(tCount.cnt) === 0) {
+    const seeds = [
+      ['Usman Tariq', 'BMW 530i (G30)', 'ISTA+ Diagnostics & Cooling Overhaul', 5, 'Other workshops wanted to replace half my engine. HyperTune traced the coolant leak with a pressure test, fixed the housing cleanly, and coded out my warning lights.', '2 weeks ago'],
+      ['Hamza Qureshi', 'Haval H6 HEV', 'Full Body 10-Mil Gloss PPF', 5, 'Zero visible seams and super clean edges around the badges. Their Sector O-9 studio is genuinely dust-free and professional.', '1 month ago'],
+      ['Dr. Ayesha Mahmood', 'Toyota Prius 1.8', 'Hybrid Battery & AC Service', 5, 'Transparent pricing in PKR before starting work. They cleaned my hybrid fan, balanced two weak cells, and my AC is freezing cold again.', '1 month ago'],
+      ['Saadullah Khan', 'Range Rover Sport', 'Air Suspension & Ceramic Coating', 5, 'Finally a workshop in Islamabad that understands JLR Pathfinder diagnostics without guesswork. Highly recommended.', '2 months ago'],
+    ];
+    for (const s of seeds) {
+      await execute(
+        'INSERT INTO testimonials (name, vehicle, service, rating, quote, date_label) VALUES (?, ?, ?, ?, ?, ?)',
+        s
+      );
+    }
+  }
+
+  // Seed sample parts if empty
+  const partsCount = await queryOne('SELECT COUNT(*) AS cnt FROM parts');
+  if (!partsCount || Number(partsCount.cnt) === 0) {
+    const partSeeds = [
+      ['HT-OIL-5W30', 'Liqui Moly Leichtlauf 5W-30 (4L)', 'Liqui Moly', 'BMW / Mercedes / Toyota / Honda', 'Rack 1 - Bin A - Shelf 1', 10500, 13500, 12200, 18, 5],
+      ['HT-FLT-TOY01', 'Toyota Genuine Oil Filter 90915-YZZE1', 'Toyota OEM', 'Corolla / Prius / Yaris / Aqua', 'Rack 2 - Bin B - Shelf 2', 1450, 2200, 1850, 32, 8],
+      ['HT-BRK-CIVX', 'Ceramic Front Brake Pad Set', 'Akebono', 'Honda Civic X / XI / RS', 'Rack 3 - Bin C - Shelf 1', 8200, 12500, 10800, 4, 5],
+      ['HT-SPK-IRID', 'Denso Iridium Power Spark Plugs (Set of 4)', 'Denso', 'Toyota / Honda / Suzuki / Kia', 'Rack 2 - Bin A - Shelf 3', 6800, 9500, 8400, 14, 4],
+      ['HT-AIR-HAV6', 'Haval H6 / Jolion Engine Air Filter', 'GWM OEM', 'Haval H6 1.5T / HEV', 'Rack 4 - Bin B - Shelf 2', 2800, 4200, 3600, 3, 5],
+    ];
+    for (const p of partSeeds) {
+      await execute(
+        `INSERT INTO parts (code, name, brand, compatible_vehicle, rack_location, purchase_price, retail_price, wholesale_price, stock_qty, min_stock_alert)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        p
+      );
+    }
+  }
+
+  // Seed sample customers & vehicles if empty
+  const custCount = await queryOne('SELECT COUNT(*) AS cnt FROM customers');
+  if (!custCount || Number(custCount.cnt) === 0) {
+    const c1 = await execute(
+      'INSERT INTO customers (type, name, phone, address, balance) VALUES (?, ?, ?, ?, ?)',
+      ['retail', 'Bilal Ahmed', '+923001122334', 'Sector F-10, Islamabad', 4500]
+    );
+    if (c1.lastInsertRowid) {
+      await execute(
+        `INSERT INTO vehicles (customer_id, plate_number, brand, model, year, chassis_no, color, mileage)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [c1.lastInsertRowid, 'ICT-AB-412', 'Honda', 'Civic RS Turbo', '2023', 'JHMFC1680PX001234', 'Meteoroid Grey', 34500]
+      );
+      await execute(
+        `INSERT INTO ledger_entries (customer_id, entry_type, amount, payment_method, description, created_by)
+         VALUES (?, 'debit', 4500, 'udhaar', 'Balance from previous brake inspection', 'owner')`,
+        [c1.lastInsertRowid]
+      );
+    }
+
+    const c2 = await execute(
+      'INSERT INTO customers (type, name, phone, address, balance) VALUES (?, ?, ?, ?, ?)',
+      ['shopkeeper', 'Al-Madina Auto Parts (Dukaan-dar)', '+923335566778', 'Chah Sultan, Rawalpindi', 0]
+    );
+    if (c2.lastInsertRowid) {
+      await execute(
+        `INSERT INTO vehicles (customer_id, plate_number, brand, model, year, chassis_no, color, mileage)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [c2.lastInsertRowid, 'RWP-882', 'Toyota', 'Corolla Altis Grande', '2021', 'NZE170-7098123', 'Super White', 62000]
+      );
+    }
+  }
 }
