@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CalendarCheck,
+  ClipboardList,
   Database,
   Lock,
   LogOut,
   Mail,
   Package,
+  Receipt,
   RefreshCw,
   Shield,
   Trash2,
@@ -18,6 +20,8 @@ import { ErpSummary, ErpUser, TOKEN_KEY, erpFetch } from '../components/erp/ErpT
 import { InventoryTab } from '../components/erp/InventoryTab';
 import { CustomersTab } from '../components/erp/CustomersTab';
 import { UsersAuditTab } from '../components/erp/UsersAuditTab';
+import { JobCardsTab } from '../components/erp/JobCardsTab';
+import { PosBillingTab } from '../components/erp/PosBillingTab';
 
 interface Appointment {
   id: number;
@@ -46,7 +50,7 @@ interface Inquiry {
   created_at: string;
 }
 
-type AdminTab = 'inventory' | 'customers' | 'appointments' | 'inquiries' | 'security';
+type AdminTab = 'job_cards' | 'pos' | 'inventory' | 'customers' | 'appointments' | 'inquiries' | 'security';
 
 export function AdminPage() {
   const [user, setUser] = useState<ErpUser | null>(null);
@@ -60,7 +64,8 @@ export function AdminPage() {
   const [summary, setSummary] = useState<ErpSummary | null>(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
-  const [tab, setTab] = useState<AdminTab>('inventory');
+  const [tab, setTab] = useState<AdminTab>('job_cards');
+  const [posJobCardId, setPosJobCardId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   const loadErpData = async () => {
@@ -111,7 +116,7 @@ export function AdminPage() {
       });
       localStorage.setItem(TOKEN_KEY, res.token);
       setUser(res.user);
-      setTab('inventory');
+      setTab('job_cards');
       await loadErpData();
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Login failed.');
@@ -289,7 +294,25 @@ export function AdminPage() {
 
       {/* KPI Summary Cards */}
       {summary && (
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Active Job Cards</span>
+              <ClipboardList className="h-4 w-4 text-cyan-400" />
+            </div>
+            <p className="mt-2 font-display text-2xl font-extrabold text-white">{summary.activeJobCards ?? 0}</p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Today&apos;s Sales</span>
+              <Receipt className="h-4 w-4 text-emerald-400" />
+            </div>
+            <p className="mt-2 font-display text-lg font-extrabold text-emerald-400">
+              PKR {Number(summary.todaySales ?? 0).toLocaleString()}
+            </p>
+          </div>
+
           <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Inventory Parts</span>
@@ -306,28 +329,48 @@ export function AdminPage() {
             <p className="mt-2 font-display text-2xl font-extrabold text-rose-400">{summary.lowStockCount}</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-4">
+          <div className="col-span-2 rounded-2xl border border-slate-800 bg-[#070b12] p-4 sm:col-span-1">
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Total Udhaar (Receivable)</span>
-              <Wallet className="h-4 w-4 text-emerald-400" />
+              <span>Total Udhaar</span>
+              <Wallet className="h-4 w-4 text-amber-400" />
             </div>
-            <p className="mt-2 font-display text-xl font-extrabold text-emerald-400">
+            <p className="mt-2 font-display text-lg font-extrabold text-amber-400">
               PKR {Number(summary.totalReceivables).toLocaleString()}
             </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Customers &amp; Shops</span>
-              <Users className="h-4 w-4 text-cyan-400" />
-            </div>
-            <p className="mt-2 font-display text-2xl font-extrabold text-white">{summary.totalCustomers}</p>
           </div>
         </div>
       )}
 
       {/* Navigation Tabs */}
       <div className="mt-6 flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible">
+        <button
+          type="button"
+          onClick={() => setTab('job_cards')}
+          className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
+            tab === 'job_cards'
+              ? 'bg-cyan-500 text-slate-950'
+              : 'border border-slate-800 bg-slate-900 text-slate-300'
+          }`}
+        >
+          <ClipboardList className="h-4 w-4" />
+          <span>Job Cards</span>
+        </button>
+
+        {(user.role === 'owner' || user.role === 'cashier') && (
+          <button
+            type="button"
+            onClick={() => setTab('pos')}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
+              tab === 'pos'
+                ? 'bg-cyan-500 text-slate-950'
+                : 'border border-slate-800 bg-slate-900 text-slate-300'
+            }`}
+          >
+            <Receipt className="h-4 w-4" />
+            <span>POS &amp; Billing</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setTab('inventory')}
@@ -398,6 +441,23 @@ export function AdminPage() {
 
       {/* Tab Content */}
       <div className="mt-6">
+        {tab === 'job_cards' && (
+          <JobCardsTab
+            role={user.role}
+            onChanged={loadErpData}
+            onOpenPosForJobCard={(jcId) => {
+              setPosJobCardId(jcId);
+              setTab('pos');
+            }}
+          />
+        )}
+        {tab === 'pos' && (user.role === 'owner' || user.role === 'cashier') && (
+          <PosBillingTab
+            preselectedJobCardId={posJobCardId}
+            onClearPreselectedJobCard={() => setPosJobCardId(null)}
+            onChanged={loadErpData}
+          />
+        )}
         {tab === 'inventory' && <InventoryTab role={user.role} onChanged={loadErpData} />}
         {tab === 'customers' && <CustomersTab role={user.role} onChanged={loadErpData} />}
         {tab === 'security' && user.role === 'owner' && <UsersAuditTab />}

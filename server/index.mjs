@@ -256,7 +256,7 @@ app.get('/api/audit-logs', requireAuth, requireRole('owner'), async (_req, res) 
 // 3. ERP SUMMARY & PROTECTED BOOKINGS
 // ==========================================
 app.get('/api/erp/summary', requireAuth, async (_req, res) => {
-  const [totalParts, lowStock, totalCustomers, totalReceivables, pendingAppts, newInquiries] =
+  const [totalParts, lowStock, totalCustomers, totalReceivables, pendingAppts, newInquiries, activeJobs, todaySales] =
     await Promise.all([
       queryOne('SELECT COUNT(*) AS cnt FROM parts'),
       queryOne('SELECT COUNT(*) AS cnt FROM parts WHERE stock_qty <= min_stock_alert'),
@@ -264,6 +264,8 @@ app.get('/api/erp/summary', requireAuth, async (_req, res) => {
       queryOne('SELECT COALESCE(SUM(balance), 0) AS total FROM customers WHERE balance > 0'),
       queryOne("SELECT COUNT(*) AS cnt FROM appointments WHERE status = 'pending'"),
       queryOne("SELECT COUNT(*) AS cnt FROM inquiries WHERE status = 'new'"),
+      queryOne("SELECT COUNT(*) AS cnt FROM job_cards WHERE status IN ('waiting', 'in_progress')"),
+      queryOne("SELECT COALESCE(SUM(grand_total), 0) AS total FROM invoices WHERE date(created_at) = date('now')"),
     ]);
 
   res.json({
@@ -273,7 +275,16 @@ app.get('/api/erp/summary', requireAuth, async (_req, res) => {
     totalReceivables: Number(totalReceivables?.total ?? 0),
     pendingAppointments: Number(pendingAppts?.cnt ?? 0),
     newInquiries: Number(newInquiries?.cnt ?? 0),
+    activeJobCards: Number(activeJobs?.cnt ?? 0),
+    todaySales: Number(todaySales?.total ?? 0),
   });
+});
+
+app.get('/api/staff/mechanics', requireAuth, async (_req, res) => {
+  const rows = await queryAll(
+    "SELECT id, username, full_name, role FROM users WHERE active = 1 ORDER BY role = 'mechanic' DESC, id ASC"
+  );
+  res.json(rows);
 });
 
 app.get('/api/appointments', requireAuth, async (req, res) => {
@@ -765,6 +776,556 @@ app.post('/api/customers/:id/ledger', requireAuth, requireRole('owner', 'cashier
   });
 
   return res.status(201).json({ customer: updatedCustomer, entry });
+});
+
+// ==========================================
+// 6. JOB CARDS / WORK ORDERS
+// ==========================================
+async function recalcJobCardTotals(jobCardId) {
+  const partsSum = await queryOne(
+    'SELECT COALESCE(SUM(line_total), 0) AS total FROM job_card_parts WHERE job_card_id = ?',
+    [jobCardId]
+  );
+  const jc = await queryOne('SELECT labor_charges FROM job_cards WHERE id = ?', [jobCardId]);
+  const partsTotal = Number(partsSum?.total ?? 0);
+  const labor = Number(jc?.labor_charges ?? 0);
+  await execute(
+    "UPDATE job_cards SET parts_total = ?, grand_total = ?, updated_at = datetime('now') WHERE id = ?",
+    [partsTotal, partsTotal + labor, jobCardId]
+  );
+}
+
+app.get('/api/job-cards', requireAuth, async (req, res) => {
+  const status = String(req.query.status || 'all');
+  const q = String(req.query.q || '').trim().toLowerCase();
+
+  let rows = await queryAll(`
+    SELECT jc.*,
+      c.name AS customer_name, c.phone AS customer_phone, c.type AS customer_type,
+      v.plate_number, v.brand AS vehicle_brand, v.model AS vehicle_model, v.year AS vehicle_year,
+      (SELECT COUNT(*) FROM job_card_parts jcp WHERE jcp.job_card_id = jc.id) AS parts_count
+    FROM job_cards jc
+    JOIN customers c ON c.id = jc.customer_id
+    LEFT JOIN vehicles v ON v.id = jc.vehicle_id
+    ORDER BY jc.id DESC
+  `);
+
+  if (status !== 'all') {
+    rows = rows.filter((r) => r.status === status);
+  }
+  if (q) {
+    rows = rows.filter(
+      (r) =>
+        r.job_number.toLowerCase().includes(q) ||
+        r.customer_name.toLowerCase().includes(q) ||
+        (r.plate_number || '').toLowerCase().includes(q) ||
+        r.complaint.toLowerCase().includes(q)
+    );
+  }
+  res.json(rows);
+});
+
+app.post('/api/job-cards', requireAuth, async (req, res) => {
+  const {
+    customerId,
+    vehicleId = null,
+    complaint,
+    vehicleCondition = '',
+    workTypes = 'Mechanical',
+    assignedMechanicId = null,
+    laborCharges = 0,
+  } = req.body || {};
+
+  if (!customerId || !complaint) {
+    return res.status(400).json({ error: 'Customer and complaint are required.' });
+  }
+
+  const customer = await queryOne('SELECT id, name FROM customers WHERE id = ?', [Number(customerId)]);
+  if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+
+  let mechanicName = '';
+  if (assignedMechanicId) {
+    const mech = await queryOne('SELECT full_name FROM users WHERE id = ?', [Number(assignedMechanicId)]);
+    mechanicName = mech?.full_name || '';
+  }
+
+  let jobNumber = `JC-${Math.floor(100000 + Math.random() * 900000)}`;
+  while (await queryOne('SELECT id FROM job_cards WHERE job_number = ?', [jobNumber])) {
+    jobNumber = `JC-${Math.floor(100000 + Math.random() * 900000)}`;
+  }
+
+  const labor = Math.max(0, Number(laborCharges) || 0);
+  const result = await execute(
+    `INSERT INTO job_cards (
+      job_number, customer_id, vehicle_id, complaint, vehicle_condition,
+      work_types, assigned_mechanic_id, assigned_mechanic_name, status,
+      labor_charges, parts_total, grand_total, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, 0, ?, ?)`,
+    [
+      jobNumber,
+      Number(customerId),
+      vehicleId ? Number(vehicleId) : null,
+      String(complaint).trim(),
+      String(vehicleCondition).trim(),
+      String(workTypes).trim() || 'Mechanical',
+      assignedMechanicId ? Number(assignedMechanicId) : null,
+      mechanicName,
+      labor,
+      labor,
+      req.user.username,
+    ]
+  );
+
+  const created = await queryOne('SELECT * FROM job_cards WHERE id = ?', [result.lastInsertRowid]);
+  await logAudit({
+    user: req.user,
+    action: 'CREATE',
+    entity: 'job_cards',
+    entityId: created.id,
+    details: `Created ${created.job_number} for ${customer.name}`,
+  });
+  return res.status(201).json(created);
+});
+
+app.get('/api/job-cards/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const jobCard = await queryOne(
+    `SELECT jc.*,
+      c.name AS customer_name, c.phone AS customer_phone, c.type AS customer_type, c.address AS customer_address,
+      v.plate_number, v.brand AS vehicle_brand, v.model AS vehicle_model, v.year AS vehicle_year, v.color AS vehicle_color, v.mileage AS vehicle_mileage
+     FROM job_cards jc
+     JOIN customers c ON c.id = jc.customer_id
+     LEFT JOIN vehicles v ON v.id = jc.vehicle_id
+     WHERE jc.id = ?`,
+    [id]
+  );
+  if (!jobCard) return res.status(404).json({ error: 'Job card not found.' });
+
+  const parts = await queryAll('SELECT * FROM job_card_parts WHERE job_card_id = ? ORDER BY id ASC', [id]);
+  return res.json({ jobCard, parts });
+});
+
+app.patch('/api/job-cards/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await queryOne('SELECT * FROM job_cards WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Job card not found.' });
+
+  const {
+    status = existing.status,
+    assignedMechanicId,
+    laborCharges,
+    complaint = existing.complaint,
+    vehicleCondition = existing.vehicle_condition,
+    workTypes = existing.work_types,
+  } = req.body || {};
+
+  const allowed = ['waiting', 'in_progress', 'completed', 'delivered'];
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ error: 'Invalid job card status.' });
+  }
+
+  let mechId = existing.assigned_mechanic_id;
+  let mechName = existing.assigned_mechanic_name;
+  if (assignedMechanicId !== undefined) {
+    mechId = assignedMechanicId ? Number(assignedMechanicId) : null;
+    if (mechId) {
+      const m = await queryOne('SELECT full_name FROM users WHERE id = ?', [mechId]);
+      mechName = m?.full_name || '';
+    } else {
+      mechName = '';
+    }
+  }
+
+  const nextLabor = laborCharges !== undefined ? Math.max(0, Number(laborCharges) || 0) : Number(existing.labor_charges);
+
+  await execute(
+    `UPDATE job_cards SET
+      status = ?, assigned_mechanic_id = ?, assigned_mechanic_name = ?,
+      labor_charges = ?, complaint = ?, vehicle_condition = ?, work_types = ?,
+      updated_at = datetime('now')
+     WHERE id = ?`,
+    [status, mechId, mechName, nextLabor, String(complaint).trim(), String(vehicleCondition).trim(), String(workTypes).trim(), id]
+  );
+
+  await recalcJobCardTotals(id);
+  const updated = await queryOne('SELECT * FROM job_cards WHERE id = ?', [id]);
+  await logAudit({
+    user: req.user,
+    action: 'UPDATE',
+    entity: 'job_cards',
+    entityId: id,
+    details: `${existing.job_number}: status=${status}, labor=${nextLabor}`,
+  });
+  return res.json(updated);
+});
+
+app.post('/api/job-cards/:id/parts', requireAuth, async (req, res) => {
+  const jobCardId = Number(req.params.id);
+  const { partId, qty = 1 } = req.body || {};
+  const numQty = Math.max(1, Math.floor(Number(qty) || 1));
+
+  const jc = await queryOne(
+    `SELECT jc.*, c.type AS customer_type FROM job_cards jc JOIN customers c ON c.id = jc.customer_id WHERE jc.id = ?`,
+    [jobCardId]
+  );
+  if (!jc) return res.status(404).json({ error: 'Job card not found.' });
+  if (jc.invoice_id) return res.status(400).json({ error: 'Job card is already billed.' });
+
+  const part = await queryOne('SELECT * FROM parts WHERE id = ?', [Number(partId)]);
+  if (!part) return res.status(404).json({ error: 'Part not found.' });
+  if (Number(part.stock_qty) < numQty) {
+    return res.status(400).json({ error: `Insufficient stock for ${part.name} (Available: ${part.stock_qty}).` });
+  }
+
+  const unitPrice =
+    jc.customer_type === 'shopkeeper' ? Number(part.wholesale_price) : Number(part.retail_price);
+  const lineTotal = unitPrice * numQty;
+
+  // Deduct stock automatically
+  await execute('UPDATE parts SET stock_qty = stock_qty - ? WHERE id = ?', [numQty, part.id]);
+  await execute(
+    `INSERT INTO stock_movements (part_id, movement_type, qty_change, from_location, to_location, notes, created_by)
+     VALUES (?, 'job_card', ?, ?, '', ?, ?)`,
+    [part.id, -numQty, part.rack_location || '', `Used in ${jc.job_number}`, req.user.username]
+  );
+
+  await execute(
+    `INSERT INTO job_card_parts (job_card_id, part_id, part_code, part_name, qty, unit_price, line_total)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [jobCardId, part.id, part.code, part.name, numQty, unitPrice, lineTotal]
+  );
+
+  await recalcJobCardTotals(jobCardId);
+  await logAudit({
+    user: req.user,
+    action: 'JOB_PART_ADD',
+    entity: 'job_cards',
+    entityId: jobCardId,
+    details: `${jc.job_number}: added ${numQty}x ${part.code} (auto-deducted stock)`,
+  });
+
+  const parts = await queryAll('SELECT * FROM job_card_parts WHERE job_card_id = ? ORDER BY id ASC', [jobCardId]);
+  const updatedJc = await queryOne('SELECT * FROM job_cards WHERE id = ?', [jobCardId]);
+  return res.status(201).json({ jobCard: updatedJc, parts });
+});
+
+app.delete('/api/job-cards/:id/parts/:itemId', requireAuth, async (req, res) => {
+  const jobCardId = Number(req.params.id);
+  const itemId = Number(req.params.itemId);
+
+  const jc = await queryOne('SELECT * FROM job_cards WHERE id = ?', [jobCardId]);
+  if (!jc) return res.status(404).json({ error: 'Job card not found.' });
+  if (jc.invoice_id) return res.status(400).json({ error: 'Cannot modify parts on a billed job card.' });
+
+  const item = await queryOne('SELECT * FROM job_card_parts WHERE id = ? AND job_card_id = ?', [itemId, jobCardId]);
+  if (!item) return res.status(404).json({ error: 'Job card part item not found.' });
+
+  // Restore stock
+  await execute('UPDATE parts SET stock_qty = stock_qty + ? WHERE id = ?', [Number(item.qty), Number(item.part_id)]);
+  await execute(
+    `INSERT INTO stock_movements (part_id, movement_type, qty_change, notes, created_by)
+     VALUES (?, 'return', ?, ?, ?)`,
+    [Number(item.part_id), Number(item.qty), `Removed from ${jc.job_number}`, req.user.username]
+  );
+
+  await execute('DELETE FROM job_card_parts WHERE id = ?', [itemId]);
+  await recalcJobCardTotals(jobCardId);
+  await logAudit({
+    user: req.user,
+    action: 'JOB_PART_REMOVE',
+    entity: 'job_cards',
+    entityId: jobCardId,
+    details: `${jc.job_number}: removed ${item.qty}x ${item.part_code} (stock restored)`,
+  });
+
+  const parts = await queryAll('SELECT * FROM job_card_parts WHERE job_card_id = ? ORDER BY id ASC', [jobCardId]);
+  const updatedJc = await queryOne('SELECT * FROM job_cards WHERE id = ?', [jobCardId]);
+  return res.json({ jobCard: updatedJc, parts });
+});
+
+// ==========================================
+// 7. POS BILLING, INVOICES & SALES RETURNS
+// ==========================================
+app.get('/api/invoices', requireAuth, async (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  let rows = await queryAll('SELECT * FROM invoices ORDER BY id DESC LIMIT 100');
+  if (q) {
+    rows = rows.filter(
+      (inv) =>
+        inv.invoice_number.toLowerCase().includes(q) ||
+        inv.customer_name.toLowerCase().includes(q) ||
+        (inv.customer_phone || '').toLowerCase().includes(q)
+    );
+  }
+  res.json(rows);
+});
+
+app.get('/api/invoices/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const invoice = await queryOne('SELECT * FROM invoices WHERE id = ?', [id]);
+  if (!invoice) return res.status(404).json({ error: 'Invoice not found.' });
+
+  const [items, creditNotes] = await Promise.all([
+    queryAll('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY id ASC', [id]),
+    queryAll('SELECT * FROM credit_notes WHERE invoice_id = ? ORDER BY id DESC', [id]),
+  ]);
+
+  let vehicleInfo = null;
+  if (invoice.job_card_id) {
+    vehicleInfo = await queryOne(
+      `SELECT jc.job_number, v.plate_number, v.brand, v.model, v.year
+       FROM job_cards jc LEFT JOIN vehicles v ON v.id = jc.vehicle_id
+       WHERE jc.id = ?`,
+      [invoice.job_card_id]
+    );
+  }
+
+  return res.json({ invoice, items, creditNotes, vehicleInfo });
+});
+
+app.post('/api/invoices', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const {
+    invoiceType = 'counter_sale',
+    jobCardId = null,
+    customerId = null,
+    customerName = 'Walk-in Customer',
+    customerPhone = '',
+    items = [],
+    discountAmount = 0,
+    taxAmount = 0,
+    paidAmount = 0,
+    paymentMethod = 'cash',
+    notes = '',
+  } = req.body || {};
+
+  let resolvedCustomerName = String(customerName).trim() || 'Walk-in Customer';
+  let resolvedCustomerPhone = String(customerPhone).trim();
+  let resolvedCustomerType = 'walk_in';
+  let resolvedCustomerId = customerId ? Number(customerId) : null;
+
+  if (resolvedCustomerId) {
+    const cust = await queryOne('SELECT * FROM customers WHERE id = ?', [resolvedCustomerId]);
+    if (!cust) return res.status(404).json({ error: 'Customer not found.' });
+    resolvedCustomerName = cust.name;
+    resolvedCustomerPhone = cust.phone;
+    resolvedCustomerType = cust.type;
+  }
+
+  const lineItems = [];
+
+  if (invoiceType === 'service_bill' && jobCardId) {
+    const jc = await queryOne(
+      `SELECT jc.*, c.name AS c_name, c.phone AS c_phone, c.type AS c_type
+       FROM job_cards jc JOIN customers c ON c.id = jc.customer_id WHERE jc.id = ?`,
+      [Number(jobCardId)]
+    );
+    if (!jc) return res.status(404).json({ error: 'Job card not found.' });
+    if (jc.invoice_id) return res.status(400).json({ error: 'This job card has already been billed.' });
+
+    resolvedCustomerId = jc.customer_id;
+    resolvedCustomerName = jc.c_name;
+    resolvedCustomerPhone = jc.c_phone;
+    resolvedCustomerType = jc.c_type;
+
+    const jcParts = await queryAll('SELECT * FROM job_card_parts WHERE job_card_id = ?', [jc.id]);
+    for (const p of jcParts) {
+      lineItems.push({
+        itemType: 'part',
+        partId: p.part_id,
+        description: `${p.part_code} — ${p.part_name}`,
+        qty: Number(p.qty),
+        unitPrice: Number(p.unit_price),
+        lineTotal: Number(p.line_total),
+      });
+    }
+    if (Number(jc.labor_charges) > 0) {
+      lineItems.push({
+        itemType: 'labor',
+        partId: null,
+        description: `Workshop Labor (${jc.work_types})`,
+        qty: 1,
+        unitPrice: Number(jc.labor_charges),
+        lineTotal: Number(jc.labor_charges),
+      });
+    }
+    if (lineItems.length === 0) {
+      return res.status(400).json({ error: 'Job card has no parts or labor charges to bill.' });
+    }
+  } else {
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Add at least one part to create a counter sale invoice.' });
+    }
+    for (const raw of items) {
+      const part = await queryOne('SELECT * FROM parts WHERE id = ?', [Number(raw.partId)]);
+      if (!part) return res.status(404).json({ error: 'Selected part not found.' });
+      const qty = Math.max(1, Math.floor(Number(raw.qty) || 1));
+      if (Number(part.stock_qty) < qty) {
+        return res.status(400).json({ error: `Insufficient stock for ${part.name} (Available: ${part.stock_qty}).` });
+      }
+      const unitPrice =
+        raw.unitPrice !== undefined
+          ? Number(raw.unitPrice)
+          : resolvedCustomerType === 'shopkeeper'
+          ? Number(part.wholesale_price)
+          : Number(part.retail_price);
+
+      lineItems.push({
+        itemType: 'part',
+        partId: part.id,
+        partCode: part.code,
+        rackLocation: part.rack_location,
+        description: `${part.code} — ${part.name}`,
+        qty,
+        unitPrice,
+        lineTotal: unitPrice * qty,
+      });
+    }
+  }
+
+  const subtotal = lineItems.reduce((sum, it) => sum + it.lineTotal, 0);
+  const discount = Math.max(0, Number(discountAmount) || 0);
+  const tax = Math.max(0, Number(taxAmount) || 0);
+  const grandTotal = Math.max(0, subtotal - discount + tax);
+  const paid = paymentMethod === 'udhaar' ? 0 : Math.min(grandTotal, Math.max(0, Number(paidAmount) ?? grandTotal));
+  const due = Math.max(0, grandTotal - paid);
+
+  if (due > 0 && !resolvedCustomerId) {
+    return res.status(400).json({ error: 'Please select a registered Customer/Shopkeeper to record Udhaar balance.' });
+  }
+
+  let invoiceNumber = `INV-${Math.floor(100000 + Math.random() * 900000)}`;
+  while (await queryOne('SELECT id FROM invoices WHERE invoice_number = ?', [invoiceNumber])) {
+    invoiceNumber = `INV-${Math.floor(100000 + Math.random() * 900000)}`;
+  }
+
+  const invRes = await execute(
+    `INSERT INTO invoices (
+      invoice_number, invoice_type, job_card_id, customer_id, customer_name,
+      customer_phone, customer_type, subtotal, discount_amount, tax_amount,
+      grand_total, paid_amount, due_amount, payment_method, notes, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      invoiceNumber,
+      invoiceType === 'service_bill' ? 'service_bill' : 'counter_sale',
+      jobCardId ? Number(jobCardId) : null,
+      resolvedCustomerId,
+      resolvedCustomerName,
+      resolvedCustomerPhone,
+      resolvedCustomerType,
+      subtotal,
+      discount,
+      tax,
+      grandTotal,
+      paid,
+      due,
+      String(paymentMethod),
+      String(notes).trim(),
+      req.user.username,
+    ]
+  );
+
+  const invoiceId = invRes.lastInsertRowid;
+
+  for (const it of lineItems) {
+    await execute(
+      `INSERT INTO invoice_items (invoice_id, item_type, part_id, description, qty, unit_price, line_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [invoiceId, it.itemType, it.partId, it.description, it.qty, it.unitPrice, it.lineTotal]
+    );
+
+    if (invoiceType === 'counter_sale' && it.partId) {
+      await execute('UPDATE parts SET stock_qty = stock_qty - ? WHERE id = ?', [it.qty, it.partId]);
+      await execute(
+        `INSERT INTO stock_movements (part_id, movement_type, qty_change, from_location, notes, created_by)
+         VALUES (?, 'sale', ?, ?, ?, ?)`,
+        [it.partId, -it.qty, it.rackLocation || '', `Sold on ${invoiceNumber}`, req.user.username]
+      );
+    }
+  }
+
+  if (invoiceType === 'service_bill' && jobCardId) {
+    await execute(
+      "UPDATE job_cards SET invoice_id = ?, status = 'delivered', updated_at = datetime('now') WHERE id = ?",
+      [invoiceId, Number(jobCardId)]
+    );
+  }
+
+  // Record Udhaar if due > 0
+  if (due > 0 && resolvedCustomerId) {
+    await execute('UPDATE customers SET balance = balance + ? WHERE id = ?', [due, resolvedCustomerId]);
+    await execute(
+      `INSERT INTO ledger_entries (customer_id, entry_type, amount, payment_method, description, created_by)
+       VALUES (?, 'debit', ?, 'udhaar', ?, ?)`,
+      [resolvedCustomerId, due, `Invoice ${invoiceNumber} balance`, req.user.username]
+    );
+  }
+
+  await logAudit({
+    user: req.user,
+    action: 'INVOICE_CREATE',
+    entity: 'invoices',
+    entityId: invoiceId,
+    details: `${invoiceNumber} (${resolvedCustomerName}): Total PKR ${grandTotal}, Paid PKR ${paid}, Due PKR ${due}`,
+  });
+
+  const created = await queryOne('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
+  return res.status(201).json(created);
+});
+
+app.post('/api/invoices/:id/return', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const invoiceId = Number(req.params.id);
+  const { partId = null, partName, qty = 1, refundAmount, reason = 'Customer return' } = req.body || {};
+
+  const invoice = await queryOne('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
+  if (!invoice) return res.status(404).json({ error: 'Invoice not found.' });
+
+  const numQty = Math.max(1, Math.floor(Number(qty) || 1));
+  const numRefund = Math.max(0, Number(refundAmount) || 0);
+  if (!partName || numRefund <= 0) {
+    return res.status(400).json({ error: 'Part name and positive refund amount are required.' });
+  }
+
+  let cnNumber = `CN-${Math.floor(100000 + Math.random() * 900000)}`;
+  while (await queryOne('SELECT id FROM credit_notes WHERE credit_note_number = ?', [cnNumber])) {
+    cnNumber = `CN-${Math.floor(100000 + Math.random() * 900000)}`;
+  }
+
+  const cnRes = await execute(
+    `INSERT INTO credit_notes (credit_note_number, invoice_id, part_id, part_name, qty, refund_amount, reason, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [cnNumber, invoiceId, partId ? Number(partId) : null, String(partName), numQty, numRefund, String(reason).trim(), req.user.username]
+  );
+
+  // Restore stock if linked to an inventory part
+  if (partId) {
+    await execute('UPDATE parts SET stock_qty = stock_qty + ? WHERE id = ?', [numQty, Number(partId)]);
+    await execute(
+      `INSERT INTO stock_movements (part_id, movement_type, qty_change, notes, created_by)
+       VALUES (?, 'return', ?, ?, ?)`,
+      [Number(partId), numQty, `Sales return ${cnNumber} (${invoice.invoice_number})`, req.user.username]
+    );
+  }
+
+  // Adjust Udhaar ledger if registered customer
+  if (invoice.customer_id) {
+    await execute('UPDATE customers SET balance = MAX(0, balance - ?) WHERE id = ?', [numRefund, Number(invoice.customer_id)]);
+    await execute(
+      `INSERT INTO ledger_entries (customer_id, entry_type, amount, payment_method, description, created_by)
+       VALUES (?, 'credit', ?, 'return', ?, ?)`,
+      [Number(invoice.customer_id), numRefund, `Credit Note ${cnNumber} (${invoice.invoice_number})`, req.user.username]
+    );
+  }
+
+  await logAudit({
+    user: req.user,
+    action: 'SALES_RETURN',
+    entity: 'credit_notes',
+    entityId: cnRes.lastInsertRowid,
+    details: `${cnNumber} on ${invoice.invoice_number}: ${numQty}x ${partName}, PKR ${numRefund}`,
+  });
+
+  const created = await queryOne('SELECT * FROM credit_notes WHERE id = ?', [cnRes.lastInsertRowid]);
+  return res.status(201).json(created);
 });
 
 // Serve built frontend in production if dist/ exists (local/VPS)

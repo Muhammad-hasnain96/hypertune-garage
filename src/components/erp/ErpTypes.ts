@@ -14,6 +14,99 @@ export interface ErpSummary {
   totalReceivables: number;
   pendingAppointments: number;
   newInquiries: number;
+  activeJobCards?: number;
+  todaySales?: number;
+}
+
+export interface MechanicOption {
+  id: number;
+  username: string;
+  full_name: string;
+  role: UserRole;
+}
+
+export type JobCardStatus = 'waiting' | 'in_progress' | 'completed' | 'delivered';
+
+export interface JobCardItem {
+  id: number;
+  job_number: string;
+  customer_id: number;
+  vehicle_id: number | null;
+  complaint: string;
+  vehicle_condition: string;
+  work_types: string;
+  assigned_mechanic_id: number | null;
+  assigned_mechanic_name: string;
+  status: JobCardStatus;
+  labor_charges: number;
+  parts_total: number;
+  grand_total: number;
+  invoice_id: number | null;
+  customer_name?: string;
+  customer_phone?: string;
+  customer_type?: string;
+  plate_number?: string;
+  vehicle_brand?: string;
+  vehicle_model?: string;
+  vehicle_year?: string;
+  parts_count?: number;
+  created_at: string;
+}
+
+export interface JobCardPart {
+  id: number;
+  job_card_id: number;
+  part_id: number;
+  part_code: string;
+  part_name: string;
+  qty: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface InvoiceRecord {
+  id: number;
+  invoice_number: string;
+  invoice_type: 'counter_sale' | 'service_bill';
+  job_card_id: number | null;
+  customer_id: number | null;
+  customer_name: string;
+  customer_phone: string;
+  customer_type: string;
+  subtotal: number;
+  discount_amount: number;
+  tax_amount: number;
+  grand_total: number;
+  paid_amount: number;
+  due_amount: number;
+  payment_method: string;
+  notes: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface InvoiceLineItem {
+  id: number;
+  invoice_id: number;
+  item_type: 'part' | 'labor';
+  part_id: number | null;
+  description: string;
+  qty: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface CreditNoteItem {
+  id: number;
+  credit_note_number: string;
+  invoice_id: number;
+  part_id: number | null;
+  part_name: string;
+  qty: number;
+  refund_amount: number;
+  reason: string;
+  created_by: string;
+  created_at: string;
 }
 
 export interface PartItem {
