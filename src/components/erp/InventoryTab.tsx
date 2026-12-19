@@ -6,10 +6,12 @@ import {
   FileSpreadsheet,
   MapPin,
   Plus,
+  QrCode,
   Search,
   Trash2,
 } from 'lucide-react';
 import { PartItem, StockMovement, UserRole, erpFetch } from './ErpTypes';
+import { QrLabelModal } from './QrLabelModal';
 
 interface InventoryTabProps {
   role: UserRole;
@@ -43,6 +45,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
   const [moveLoc, setMoveLoc] = useState('');
   const [moveNotes, setMoveNotes] = useState('');
   const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [qrPart, setQrPart] = useState<PartItem | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -429,7 +432,15 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
               </div>
 
               {canEdit && (
-                <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-800/80 pt-3">
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800/80 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setQrPart(part)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-500 cursor-pointer"
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>QR Label</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => openMovement(part)}
@@ -454,6 +465,8 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
           );
         })}
       </div>
+
+      {qrPart && <QrLabelModal part={qrPart} onClose={() => setQrPart(null)} />}
 
       {/* Stock Movement Modal */}
       {movePart && (

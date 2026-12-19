@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   ClipboardList,
   MessageCircle,
   Plus,
@@ -12,6 +13,7 @@ import {
   CustomerItem,
   JobCardItem,
   JobCardPart,
+  JobCardPhotoItem,
   JobCardStatus,
   MechanicOption,
   PartItem,
@@ -67,6 +69,9 @@ export function JobCardsTab({ role, onChanged, onOpenPosForJobCard }: JobCardsTa
   const [addPartId, setAddPartId] = useState('');
   const [addPartQty, setAddPartQty] = useState('1');
   const [editLabor, setEditLabor] = useState('0');
+  const [photos, setPhotos] = useState<JobCardPhotoItem[]>([]);
+  const [photoType, setPhotoType] = useState<'before' | 'after'>('before');
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const loadList = async () => {
     try {
@@ -97,13 +102,53 @@ export function JobCardsTab({ role, onChanged, onOpenPosForJobCard }: JobCardsTa
 
   const loadDetail = async (id: number) => {
     try {
-      const data = await erpFetch<{ jobCard: JobCardItem; parts: JobCardPart[] }>(`/api/job-cards/${id}`);
+      const [data, pList] = await Promise.all([
+        erpFetch<{ jobCard: JobCardItem; parts: JobCardPart[] }>(`/api/job-cards/${id}`),
+        erpFetch<JobCardPhotoItem[]>(`/api/job-cards/${id}/photos`),
+      ]);
       setDetail(data);
+      setPhotos(pList);
       setSelectedId(id);
       setEditLabor(String(data.jobCard.labor_charges));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load job card.');
     }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedId) return;
+    try {
+      const img = new Image();
+      const reader = new FileReader();
+      reader.onload = () => {
+        img.onload = async () => {
+          const maxW = 900;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.72);
+          await erpFetch(`/api/job-cards/${selectedId}/photos`, {
+            method: 'POST',
+            body: JSON.stringify({ photoType, imageData: compressed }),
+          });
+          await loadDetail(selectedId);
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
+
+  const handleDeletePhoto = async (photoId: number) => {
+    if (!selectedId) return;
+    await erpFetch(`/api/job-cards/${selectedId}/photos/${photoId}`, { method: 'DELETE' });
+    await loadDetail(selectedId);
   };
 
   useEffect(() => {
@@ -634,6 +679,62 @@ export function JobCardsTab({ role, onChanged, onOpenPosForJobCard }: JobCardsTa
                     Total: PKR {Number(detail.jobCard.grand_total).toLocaleString()}
                   </p>
                 </div>
+              </div>
+
+              {/* Before & After Photos */}
+              <div className="border-t border-slate-800 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-400">
+                    <Camera className="h-4 w-4" />
+                    Before &amp; After Vehicle Photos ({photos.length})
+                  </h4>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={photoType}
+                      onChange={(e) => setPhotoType(e.target.value as 'before' | 'after')}
+                      className="rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                    >
+                      <option value="before">Before Work</option>
+                      <option value="after">After Work</option>
+                    </select>
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 cursor-pointer"
+                    >
+                      + Upload Photo
+                    </button>
+                  </div>
+                </div>
+
+                {photos.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {photos.map((ph) => (
+                      <div key={ph.id} className="group relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+                        <img src={ph.image_data} alt={ph.photo_type} className="h-24 w-full object-cover" />
+                        <span className={`absolute left-1.5 top-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          ph.photo_type === 'before' ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500 text-slate-950'
+                        }`}>
+                          {ph.photo_type}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePhoto(ph.id)}
+                          className="absolute right-1.5 top-1.5 rounded bg-slate-950/80 p-1 text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

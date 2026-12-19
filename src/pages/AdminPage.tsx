@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Bell,
   CalendarCheck,
   ClipboardList,
   Database,
@@ -28,6 +29,7 @@ import { PosBillingTab } from '../components/erp/PosBillingTab';
 import { SuppliersPurchasesTab } from '../components/erp/SuppliersPurchasesTab';
 import { AccountsReportsTab } from '../components/erp/AccountsReportsTab';
 import { StaffAttendanceTab } from '../components/erp/StaffAttendanceTab';
+import { RemindersTab } from '../components/erp/RemindersTab';
 
 interface Appointment {
   id: number;
@@ -64,6 +66,7 @@ type AdminTab =
   | 'suppliers'
   | 'accounts'
   | 'staff'
+  | 'reminders'
   | 'appointments'
   | 'inquiries'
   | 'security';
@@ -464,6 +467,19 @@ export function AdminPage() {
 
         <button
           type="button"
+          onClick={() => setTab('reminders')}
+          className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
+            tab === 'reminders'
+              ? 'bg-cyan-500 text-slate-950'
+              : 'border border-slate-800 bg-slate-900 text-slate-300'
+          }`}
+        >
+          <Bell className="h-4 w-4" />
+          <span>Reminders</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setTab('appointments')}
           className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
             tab === 'appointments'
@@ -534,6 +550,7 @@ export function AdminPage() {
         {tab === 'staff' && (user.role === 'owner' || user.role === 'cashier') && (
           <StaffAttendanceTab role={user.role} />
         )}
+        {tab === 'reminders' && <RemindersTab role={user.role} />}
         {tab === 'security' && user.role === 'owner' && <UsersAuditTab />}
 
         {tab === 'appointments' && (

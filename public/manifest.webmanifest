@@ -1,0 +1,16 @@
+{
+  "name": "HyperTune Garage & Workshop ERP",
+  "short_name": "HyperTune ERP",
+  "description": "Multi-Brand Automotive Workshop, PPF Studio, Inventory & POS ERP",
+  "start_url": "/admin/",
+  "display": "standalone",
+  "background_color": "#030712",
+  "theme_color": "#06b6d4",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='40' fill='%2306b6d4'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='84' fill='%23030712'>HT</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

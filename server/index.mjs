@@ -1629,63 +1629,25 @@ app.get('/api/reports/financial', requireAuth, async (req, res) => {
   const from = String(req.query.from || '');
   const to = String(req.query.to || '');
 
-  let invoices = await queryAll('SELECT * FROM invoices');
-  let returns = await queryAll('SELECT * FROM credit_notes');
-  let expenses = await queryAll('SELECT * FROM expenses');
-
-  if (from) {
-    invoices = invoices.filter((i) => i.created_at.slice(0, 10) >= from);
-    returns = returns.filter((r) => r.created_at.slice(0, 10) >= from);
-    expenses = expenses.filter((e) => e.expense_date >= from);
-  }
-  if (to) {
-    invoices = invoices.filter((i) => i.created_at.slice(0, 10) <= to);
-    returns = returns.filter((r) => r.created_at.slice(0, 10) <= to);
-    expenses = expenses.filter((e) => e.expense_date <= to);
-  }
-
-  const totalSales = invoices.reduce((s, i) => s + Number(i.grand_total), 0);
-  const totalCollected = invoices.reduce((s, i) => s + Number(i.paid_amount), 0);
-  const totalReturns = returns.reduce((s, r) => s + Number(r.refund_amount), 0);
-  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
-
-  const receivablesRow = await queryOne('SELECT COALESCE(SUM(balance), 0) AS total FROM customers WHERE balance > 0');
-  const payablesRow = await queryOne('SELECT COALESCE(SUM(balance), 0) AS total FROM suppliers WHERE balance > 0');
-
-  // Fast-moving & Dead-stock analytics
-  const soldStats = await queryAll(`
-    SELECT ii.part_id, p.code, p.name, p.stock_qty, SUM(ii.qty) AS total_sold, SUM(ii.line_total) AS revenue
-    FROM invoice_items ii
-    JOIN parts p ON p.id = ii.part_id
-    WHERE ii.item_type = 'part' AND ii.part_id IS NOT NULL
-    GROUP BY ii.part_id
-    ORDER BY total_sold DESC
-    LIMIT 10
-  `);
-
-  const deadStock = await queryAll(`
-    SELECT p.id, p.code, p.name, p.stock_qty, p.rack_location, p.retail_price
-    FROM parts p
-    WHERE p.stock_qty > 0
-      AND p.id NOT IN (SELECT DISTINCT part_id FROM invoice_items WHERE part_id IS NOT NULL)
-    ORDER BY p.stock_qty DESC
-    LIMIT 10
-  `);
-
-  const payload = {
-    totalSales,
-    totalCollected,
-    totalReturns,
-    totalExpenses,
-    totalReceivables: Number(receivablesRow?.total ?? 0),
-    totalPayables: Number(payablesRow?.total ?? 0),
-    invoiceCount: invoices.length,
-    fastMovingParts: soldStats,
-    deadStockParts: deadStock,
-  };
+  const batchQueries = [
+    'SELECT * FROM invoices',
+    'SELECT * FROM credit_notes',
+    'SELECT * FROM expenses',
+    'SELECT COALESCE(SUM(balance), 0) AS total FROM customers WHERE balance > 0',
+    'SELECT COALESCE(SUM(balance), 0) AS total FROM suppliers WHERE balance > 0',
+    `SELECT ii.part_id, p.code, p.name, p.stock_qty, SUM(ii.qty) AS total_sold, SUM(ii.line_total) AS revenue
+     FROM invoice_items ii JOIN parts p ON p.id = ii.part_id
+     WHERE ii.item_type = 'part' AND ii.part_id IS NOT NULL
+     GROUP BY ii.part_id ORDER BY total_sold DESC LIMIT 10`,
+    `SELECT p.id, p.code, p.name, p.stock_qty, p.rack_location, p.retail_price
+     FROM parts p
+     WHERE p.stock_qty > 0
+       AND p.id NOT IN (SELECT DISTINCT part_id FROM invoice_items WHERE part_id IS NOT NULL)
+     ORDER BY p.stock_qty DESC LIMIT 10`,
+  ];
 
   if (req.user.role === 'owner') {
-    const cogsRow = await queryOne(`
+    batchQueries.push(`
       SELECT COALESCE(SUM(ii.qty * p.purchase_price), 0) AS cogs
       FROM invoice_items ii
       JOIN parts p ON p.id = ii.part_id
@@ -1694,10 +1656,46 @@ app.get('/api/reports/financial', requireAuth, async (req, res) => {
         ${from ? `AND date(inv.created_at) >= '${from.replace(/[^0-9-]/g, '')}'` : ''}
         ${to ? `AND date(inv.created_at) <= '${to.replace(/[^0-9-]/g, '')}'` : ''}
     `);
-    const cogs = Number(cogsRow?.cogs ?? 0);
-    const netProfit = totalSales - totalReturns - cogs - totalExpenses;
+  }
+
+  const results = await client.batch(batchQueries, 'read');
+
+  let invoices = results[0].rows.map((r) => ({ ...r }));
+  let returns = results[1].rows.map((r) => ({ ...r }));
+  let expenses = results[2].rows.map((r) => ({ ...r }));
+
+  if (from) {
+    invoices = invoices.filter((i) => String(i.created_at).slice(0, 10) >= from);
+    returns = returns.filter((r) => String(r.created_at).slice(0, 10) >= from);
+    expenses = expenses.filter((e) => String(e.expense_date) >= from);
+  }
+  if (to) {
+    invoices = invoices.filter((i) => String(i.created_at).slice(0, 10) <= to);
+    returns = returns.filter((r) => String(r.created_at).slice(0, 10) <= to);
+    expenses = expenses.filter((e) => String(e.expense_date) <= to);
+  }
+
+  const totalSales = invoices.reduce((s, i) => s + Number(i.grand_total), 0);
+  const totalCollected = invoices.reduce((s, i) => s + Number(i.paid_amount), 0);
+  const totalReturns = returns.reduce((s, r) => s + Number(r.refund_amount), 0);
+  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
+
+  const payload = {
+    totalSales,
+    totalCollected,
+    totalReturns,
+    totalExpenses,
+    totalReceivables: Number(results[3].rows[0]?.total ?? 0),
+    totalPayables: Number(results[4].rows[0]?.total ?? 0),
+    invoiceCount: invoices.length,
+    fastMovingParts: results[5].rows.map((r) => ({ ...r })),
+    deadStockParts: results[6].rows.map((r) => ({ ...r })),
+  };
+
+  if (req.user.role === 'owner' && results[7]) {
+    const cogs = Number(results[7].rows[0]?.cogs ?? 0);
     payload.cogs = cogs;
-    payload.netProfit = netProfit;
+    payload.netProfit = totalSales - totalReturns - cogs - totalExpenses;
   }
 
   return res.json(payload);
@@ -1783,6 +1781,182 @@ app.get('/api/staff/performance', requireAuth, async (_req, res) => {
   });
 
   res.json(summary);
+});
+
+// ==========================================
+// 11. SERVICE REMINDERS, JOB PHOTOS & BACKUP (PHASE 4)
+// ==========================================
+app.get('/api/reminders', requireAuth, async (req, res) => {
+  const status = String(req.query.status || 'all');
+  let rows = await queryAll('SELECT * FROM service_reminders ORDER BY due_date ASC, id DESC');
+  if (status !== 'all') {
+    rows = rows.filter((r) => r.status === status);
+  }
+  res.json(rows);
+});
+
+app.post('/api/reminders', requireAuth, async (req, res) => {
+  const {
+    customerId = null,
+    vehicleId = null,
+    customerName,
+    customerPhone,
+    plateNumber = '',
+    serviceType,
+    dueDate,
+    dueMileage = 0,
+    notes = '',
+  } = req.body || {};
+
+  if (!customerName || !customerPhone || !serviceType || !dueDate) {
+    return res.status(400).json({ error: 'Customer name, phone, service type, and due date are required.' });
+  }
+
+  const result = await execute(
+    `INSERT INTO service_reminders (
+      customer_id, vehicle_id, customer_name, customer_phone, plate_number,
+      service_type, due_date, due_mileage, status, notes, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+    [
+      customerId ? Number(customerId) : null,
+      vehicleId ? Number(vehicleId) : null,
+      String(customerName).trim(),
+      String(customerPhone).trim(),
+      String(plateNumber).trim().toUpperCase(),
+      String(serviceType).trim(),
+      String(dueDate),
+      Number(dueMileage) || 0,
+      String(notes).trim(),
+      req.user.username,
+    ]
+  );
+
+  const created = await queryOne('SELECT * FROM service_reminders WHERE id = ?', [result.lastInsertRowid]);
+  await logAudit({
+    user: req.user,
+    action: 'CREATE',
+    entity: 'service_reminders',
+    entityId: created.id,
+    details: `${created.customer_name} (${created.plate_number}): ${created.service_type} due ${created.due_date}`,
+  });
+  return res.status(201).json(created);
+});
+
+app.patch('/api/reminders/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const { status } = req.body || {};
+  if (!['pending', 'sent', 'completed'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid reminder status.' });
+  }
+  const info = await execute('UPDATE service_reminders SET status = ? WHERE id = ?', [status, id]);
+  if (info.rowsAffected === 0) return res.status(404).json({ error: 'Reminder not found.' });
+  const updated = await queryOne('SELECT * FROM service_reminders WHERE id = ?', [id]);
+  return res.json(updated);
+});
+
+app.delete('/api/reminders/:id', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const id = Number(req.params.id);
+  const info = await execute('DELETE FROM service_reminders WHERE id = ?', [id]);
+  if (info.rowsAffected === 0) return res.status(404).json({ error: 'Reminder not found.' });
+  return res.json({ deleted: true, id });
+});
+
+app.get('/api/job-cards/:id/photos', requireAuth, async (req, res) => {
+  const jobCardId = Number(req.params.id);
+  const rows = await queryAll(
+    'SELECT * FROM job_card_photos WHERE job_card_id = ? ORDER BY id DESC',
+    [jobCardId]
+  );
+  res.json(rows);
+});
+
+app.post('/api/job-cards/:id/photos', requireAuth, async (req, res) => {
+  const jobCardId = Number(req.params.id);
+  const { photoType = 'before', imageData, caption = '' } = req.body || {};
+  if (!['before', 'after'].includes(photoType) || !imageData) {
+    return res.status(400).json({ error: 'Valid photoType and imageData are required.' });
+  }
+  const jc = await queryOne('SELECT id, job_number FROM job_cards WHERE id = ?', [jobCardId]);
+  if (!jc) return res.status(404).json({ error: 'Job card not found.' });
+
+  const result = await execute(
+    'INSERT INTO job_card_photos (job_card_id, photo_type, image_data, caption, uploaded_by) VALUES (?, ?, ?, ?, ?)',
+    [jobCardId, photoType, String(imageData), String(caption).trim(), req.user.username]
+  );
+  const created = await queryOne('SELECT * FROM job_card_photos WHERE id = ?', [result.lastInsertRowid]);
+  await logAudit({
+    user: req.user,
+    action: 'JOB_PHOTO',
+    entity: 'job_cards',
+    entityId: jobCardId,
+    details: `Uploaded ${photoType} photo for ${jc.job_number}`,
+  });
+  return res.status(201).json(created);
+});
+
+app.delete('/api/job-cards/:id/photos/:photoId', requireAuth, async (req, res) => {
+  const jobCardId = Number(req.params.id);
+  const photoId = Number(req.params.photoId);
+  const info = await execute(
+    'DELETE FROM job_card_photos WHERE id = ? AND job_card_id = ?',
+    [photoId, jobCardId]
+  );
+  if (info.rowsAffected === 0) return res.status(404).json({ error: 'Photo not found.' });
+  return res.json({ deleted: true, id: photoId });
+});
+
+app.get('/api/backup/export', requireAuth, requireRole('owner'), async (req, res) => {
+  const tables = [
+    'appointments',
+    'inquiries',
+    'testimonials',
+    'customers',
+    'vehicles',
+    'ledger_entries',
+    'parts',
+    'stock_movements',
+    'job_cards',
+    'job_card_parts',
+    'invoices',
+    'invoice_items',
+    'credit_notes',
+    'suppliers',
+    'supplier_ledger',
+    'purchase_bills',
+    'purchase_items',
+    'part_price_history',
+    'expenses',
+    'staff_profiles',
+    'staff_attendance',
+    'service_reminders',
+    'audit_logs',
+  ];
+
+  const batchResults = await client.batch(
+    tables.map((t) => `SELECT * FROM ${t}`),
+    'read'
+  );
+
+  const backup = {
+    exportedAt: new Date().toISOString(),
+    exportedBy: req.user.username,
+    database: process.env.TURSO_DATABASE_URL ? 'turso-libsql' : 'sqlite',
+    tables: {},
+  };
+
+  tables.forEach((t, idx) => {
+    backup.tables[t] = batchResults[idx].rows.map((r) => ({ ...r }));
+  });
+
+  await logAudit({
+    user: req.user,
+    action: 'BACKUP_EXPORT',
+    entity: 'system',
+    details: 'Owner downloaded full database JSON backup',
+  });
+
+  res.setHeader('Content-Disposition', `attachment; filename="hypertune-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+  return res.json(backup);
 });
 
 // Serve built frontend in production if dist/ exists (local/VPS)

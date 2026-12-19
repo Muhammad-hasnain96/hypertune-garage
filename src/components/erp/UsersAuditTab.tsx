@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { History, Shield, UserPlus } from 'lucide-react';
-import { AuditLogItem, UserRole, erpFetch } from './ErpTypes';
+import { Download, History, Shield, UserPlus } from 'lucide-react';
+import { AuditLogItem, TOKEN_KEY, UserRole, erpFetch } from './ErpTypes';
 
 interface DbUserRow {
   id: number;
@@ -62,6 +62,26 @@ export function UsersAuditTab() {
     await load();
   };
 
+  const handleDownloadBackup = async () => {
+    try {
+      const token = localStorage.getItem(TOKEN_KEY) || '';
+      const res = await fetch('/api/backup/export', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Backup download failed.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hypertune-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Backup failed.');
+    }
+  };
+
   return (
     <div className="space-y-8">
       {error && (
@@ -72,13 +92,25 @@ export function UsersAuditTab() {
 
       {/* User Management */}
       <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-5 sm:p-6">
-        <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-          <Shield className="h-5 w-5 text-cyan-400" />
-          Role-Based Staff Logins (Owner / Cashier / Mechanic)
-        </h3>
-        <p className="mt-1 text-xs text-slate-400">
-          Only the Owner can view purchase rates, manage users, or inspect audit logs.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
+              <Shield className="h-5 w-5 text-cyan-400" />
+              Role-Based Staff Logins (Owner / Cashier / Mechanic)
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Only the Owner can view purchase rates, manage users, download backups, or inspect audit logs.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+          >
+            <Download className="h-4 w-4" />
+            <span>Download Full DB Backup (JSON)</span>
+          </button>
+        </div>
 
         <form onSubmit={handleCreateUser} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-5">
           <input

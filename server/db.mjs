@@ -354,6 +354,31 @@ async function runMigrationsAndSeed() {
       UNIQUE(staff_id, attendance_date),
       FOREIGN KEY (staff_id) REFERENCES staff_profiles(id) ON DELETE CASCADE
     )`,
+    `CREATE TABLE IF NOT EXISTS service_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER,
+      vehicle_id INTEGER,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      plate_number TEXT DEFAULT '',
+      service_type TEXT NOT NULL,
+      due_date TEXT NOT NULL,
+      due_mileage INTEGER DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'sent', 'completed')),
+      notes TEXT DEFAULT '',
+      created_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS job_card_photos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_card_id INTEGER NOT NULL,
+      photo_type TEXT NOT NULL CHECK(photo_type IN ('before', 'after')),
+      image_data TEXT NOT NULL,
+      caption TEXT DEFAULT '',
+      uploaded_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (job_card_id) REFERENCES job_cards(id) ON DELETE CASCADE
+    )`,
   ];
 
   await client.batch(statements, 'write');

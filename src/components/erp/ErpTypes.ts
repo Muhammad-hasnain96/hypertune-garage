@@ -193,6 +193,32 @@ export interface StaffProfile {
   estimated_payout?: number;
 }
 
+export interface ServiceReminderItem {
+  id: number;
+  customer_id: number | null;
+  vehicle_id: number | null;
+  customer_name: string;
+  customer_phone: string;
+  plate_number: string;
+  service_type: string;
+  due_date: string;
+  due_mileage: number;
+  status: 'pending' | 'sent' | 'completed';
+  notes: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface JobCardPhotoItem {
+  id: number;
+  job_card_id: number;
+  photo_type: 'before' | 'after';
+  image_data: string;
+  caption: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
 export interface PartItem {
   id: number;
   code: string;
