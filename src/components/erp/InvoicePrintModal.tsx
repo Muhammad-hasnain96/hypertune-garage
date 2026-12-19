@@ -27,6 +27,95 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
     }>(`/api/invoices/${invoiceId}`).then(setData);
   }, [invoiceId]);
 
+  const handlePrint = () => {
+    const printEl = document.getElementById('invoice-print-area');
+    if (!printEl) return;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      window.print();
+      return;
+    }
+
+    const isThermal = format === 'thermal';
+    doc.open();
+    doc.write(`<!doctype html>
+<html dir="${lang === 'ur' ? 'rtl' : 'ltr'}">
+<head>
+  <meta charset="UTF-8" />
+  <title>${data?.invoice.invoice_number || 'Invoice'}</title>
+  <style>
+    @page {
+      size: ${isThermal ? '80mm auto' : 'A4'};
+      margin: ${isThermal ? '3mm' : '12mm'};
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      font-size: ${isThermal ? '11px' : '13px'};
+    }
+    .sheet {
+      width: ${isThermal ? '72mm' : '100%'};
+      margin: 0 auto;
+    }
+    .text-center { text-align: center; }
+    .text-start { text-align: start; }
+    .text-end { text-align: end; }
+    .font-black { font-weight: 900; }
+    .font-bold { font-weight: 700; }
+    .font-semibold { font-weight: 600; }
+    .font-mono { font-family: Consolas, monospace; }
+    .uppercase { text-transform: uppercase; }
+    .flex { display: flex; }
+    .justify-between { justify-content: space-between; }
+    .border-b-2 { border-bottom: 2px solid #0f172a; }
+    .border-t-2 { border-top: 2px solid #0f172a; }
+    .border-b { border-bottom: 1px solid #cbd5e1; }
+    .border-t { border-top: 1px solid #cbd5e1; }
+    .border-dashed { border-style: dashed; }
+    .pb-3 { padding-bottom: 10px; }
+    .pt-2 { padding-top: 8px; }
+    .pt-2\\.5 { padding-top: 10px; }
+    .mt-2 { margin-top: 6px; }
+    .mt-3 { margin-top: 10px; }
+    .mt-4 { margin-top: 14px; }
+    .py-1\\.5 { padding-top: 6px; padding-bottom: 6px; }
+    .pe-2 { padding-inline-end: 8px; }
+    .space-y-1 > * + * { margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e2e8f0; }
+    .badge { display: inline-block; background: #0f172a; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="sheet">${printEl.innerHTML}</div>
+</body>
+</html>`);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) document.body.removeChild(iframe);
+      }, 1000);
+    }, 150);
+  };
+
   const labels =
     lang === 'ur'
       ? {
@@ -99,7 +188,7 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handlePrint}
               className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400 cursor-pointer"
             >
               <Printer className="h-3.5 w-3.5" />
