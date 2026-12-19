@@ -266,6 +266,94 @@ async function runMigrationsAndSeed() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
     )`,
+    `CREATE TABLE IF NOT EXISTS suppliers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      company TEXT DEFAULT '',
+      phone TEXT NOT NULL,
+      address TEXT DEFAULT '',
+      balance REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS supplier_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      supplier_id INTEGER NOT NULL,
+      entry_type TEXT NOT NULL CHECK(entry_type IN ('bill', 'payment')),
+      amount REAL NOT NULL,
+      payment_method TEXT DEFAULT 'cash',
+      description TEXT NOT NULL,
+      created_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS purchase_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bill_number TEXT NOT NULL UNIQUE,
+      supplier_id INTEGER NOT NULL,
+      supplier_name TEXT NOT NULL,
+      total_amount REAL NOT NULL DEFAULT 0,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      due_amount REAL NOT NULL DEFAULT 0,
+      notes TEXT DEFAULT '',
+      created_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS purchase_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      purchase_bill_id INTEGER NOT NULL,
+      part_id INTEGER NOT NULL,
+      part_code TEXT NOT NULL,
+      part_name TEXT NOT NULL,
+      qty INTEGER NOT NULL,
+      unit_cost REAL NOT NULL,
+      line_total REAL NOT NULL,
+      FOREIGN KEY (purchase_bill_id) REFERENCES purchase_bills(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS part_price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      part_id INTEGER NOT NULL,
+      part_code TEXT NOT NULL,
+      part_name TEXT NOT NULL,
+      old_purchase_price REAL NOT NULL DEFAULT 0,
+      new_purchase_price REAL NOT NULL DEFAULT 0,
+      old_retail_price REAL NOT NULL DEFAULT 0,
+      new_retail_price REAL NOT NULL DEFAULT 0,
+      changed_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL,
+      description TEXT NOT NULL,
+      amount REAL NOT NULL,
+      expense_date TEXT NOT NULL,
+      payment_method TEXT DEFAULT 'cash',
+      created_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS staff_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      name TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      role_title TEXT NOT NULL DEFAULT 'Mechanic',
+      base_salary REAL NOT NULL DEFAULT 0,
+      commission_percent REAL NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS staff_attendance (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER NOT NULL,
+      attendance_date TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('present', 'absent', 'half_day', 'leave')),
+      notes TEXT DEFAULT '',
+      marked_by TEXT DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(staff_id, attendance_date),
+      FOREIGN KEY (staff_id) REFERENCES staff_profiles(id) ON DELETE CASCADE
+    )`,
   ];
 
   for (const sql of statements) {
@@ -356,5 +444,33 @@ async function runMigrationsAndSeed() {
         [c2.lastInsertRowid, 'RWP-882', 'Toyota', 'Corolla Altis Grande', '2021', 'NZE170-7098123', 'Super White', 62000]
       );
     }
+  }
+
+  // Seed sample supplier if empty
+  const supCount = await queryOne('SELECT COUNT(*) AS cnt FROM suppliers');
+  if (!supCount || Number(supCount.cnt) === 0) {
+    await execute(
+      'INSERT INTO suppliers (name, company, phone, address, balance) VALUES (?, ?, ?, ?, ?)',
+      ['Tariq Mahmood', 'AutoZone Wholesale Distributors', '+923215554433', 'Mithu Khan Road, Rawalpindi', 0]
+    );
+  }
+
+  // Seed sample staff profiles if empty
+  const staffCount = await queryOne('SELECT COUNT(*) AS cnt FROM staff_profiles');
+  if (!staffCount || Number(staffCount.cnt) === 0) {
+    const mechUser = await queryOne("SELECT id FROM users WHERE username = 'mechanic'");
+    const cashUser = await queryOne("SELECT id FROM users WHERE username = 'cashier'");
+    await execute(
+      'INSERT INTO staff_profiles (user_id, name, phone, role_title, base_salary, commission_percent) VALUES (?, ?, ?, ?, ?, ?)',
+      [mechUser?.id ?? null, 'Senior Mechanic', '+923009988776', 'Lead Mechanical & Diagnostics', 45000, 10]
+    );
+    await execute(
+      'INSERT INTO staff_profiles (user_id, name, phone, role_title, base_salary, commission_percent) VALUES (?, ?, ?, ?, ?, ?)',
+      [cashUser?.id ?? null, 'Front Desk Cashier', '+923014455667', 'Cashier & Billing', 35000, 0]
+    );
+    await execute(
+      'INSERT INTO staff_profiles (user_id, name, phone, role_title, base_salary, commission_percent) VALUES (?, ?, ?, ?, ?, ?)',
+      [null, 'Ustad Kamran', '+923338877665', 'Denting & Painting Specialist', 40000, 12]
+    );
   }
 }

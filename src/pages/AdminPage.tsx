@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   CalendarCheck,
   ClipboardList,
   Database,
@@ -12,6 +13,8 @@ import {
   RefreshCw,
   Shield,
   Trash2,
+  Truck,
+  UserCheck,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -22,6 +25,9 @@ import { CustomersTab } from '../components/erp/CustomersTab';
 import { UsersAuditTab } from '../components/erp/UsersAuditTab';
 import { JobCardsTab } from '../components/erp/JobCardsTab';
 import { PosBillingTab } from '../components/erp/PosBillingTab';
+import { SuppliersPurchasesTab } from '../components/erp/SuppliersPurchasesTab';
+import { AccountsReportsTab } from '../components/erp/AccountsReportsTab';
+import { StaffAttendanceTab } from '../components/erp/StaffAttendanceTab';
 
 interface Appointment {
   id: number;
@@ -50,7 +56,17 @@ interface Inquiry {
   created_at: string;
 }
 
-type AdminTab = 'job_cards' | 'pos' | 'inventory' | 'customers' | 'appointments' | 'inquiries' | 'security';
+type AdminTab =
+  | 'job_cards'
+  | 'pos'
+  | 'inventory'
+  | 'customers'
+  | 'suppliers'
+  | 'accounts'
+  | 'staff'
+  | 'appointments'
+  | 'inquiries'
+  | 'security';
 
 export function AdminPage() {
   const [user, setUser] = useState<ErpUser | null>(null);
@@ -154,6 +170,12 @@ export function AdminPage() {
       body: JSON.stringify({ status }),
     });
     setInquiries((prev) => prev.map((i) => (i.id === id ? updated : i)));
+  };
+
+  const convertBookingToJob = async (id: number) => {
+    await erpFetch(`/api/appointments/${id}/convert-to-job`, { method: 'POST' });
+    await loadErpData();
+    setTab('job_cards');
   };
 
   if (authChecking) {
@@ -397,6 +419,49 @@ export function AdminPage() {
           <span>Customers &amp; Udhaar</span>
         </button>
 
+        {(user.role === 'owner' || user.role === 'cashier') && (
+          <>
+            <button
+              type="button"
+              onClick={() => setTab('suppliers')}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
+                tab === 'suppliers'
+                  ? 'bg-cyan-500 text-slate-950'
+                  : 'border border-slate-800 bg-slate-900 text-slate-300'
+              }`}
+            >
+              <Truck className="h-4 w-4" />
+              <span>Suppliers &amp; Purchases</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('accounts')}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
+                tab === 'accounts'
+                  ? 'bg-cyan-500 text-slate-950'
+                  : 'border border-slate-800 bg-slate-900 text-slate-300'
+              }`}
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span>Accounts &amp; P&amp;L</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('staff')}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold cursor-pointer ${
+                tab === 'staff'
+                  ? 'bg-cyan-500 text-slate-950'
+                  : 'border border-slate-800 bg-slate-900 text-slate-300'
+              }`}
+            >
+              <UserCheck className="h-4 w-4" />
+              <span>Staff &amp; Attendance</span>
+            </button>
+          </>
+        )}
+
         <button
           type="button"
           onClick={() => setTab('appointments')}
@@ -460,6 +525,15 @@ export function AdminPage() {
         )}
         {tab === 'inventory' && <InventoryTab role={user.role} onChanged={loadErpData} />}
         {tab === 'customers' && <CustomersTab role={user.role} onChanged={loadErpData} />}
+        {tab === 'suppliers' && (user.role === 'owner' || user.role === 'cashier') && (
+          <SuppliersPurchasesTab role={user.role} onChanged={loadErpData} />
+        )}
+        {tab === 'accounts' && (user.role === 'owner' || user.role === 'cashier') && (
+          <AccountsReportsTab role={user.role} onChanged={loadErpData} />
+        )}
+        {tab === 'staff' && (user.role === 'owner' || user.role === 'cashier') && (
+          <StaffAttendanceTab role={user.role} />
+        )}
         {tab === 'security' && user.role === 'owner' && <UsersAuditTab />}
 
         {tab === 'appointments' && (
@@ -491,7 +565,14 @@ export function AdminPage() {
                     {a.notes && <p className="text-slate-500">Notes: {a.notes}</p>}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => convertBookingToJob(a.id)}
+                      className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 cursor-pointer"
+                    >
+                      Convert to Job Card
+                    </button>
                     <select
                       aria-label="Booking Status"
                       value={a.status}

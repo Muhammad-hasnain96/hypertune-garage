@@ -109,6 +109,90 @@ export interface CreditNoteItem {
   created_at: string;
 }
 
+export interface SupplierItem {
+  id: number;
+  name: string;
+  company: string;
+  phone: string;
+  address: string;
+  balance: number;
+}
+
+export interface SupplierLedgerItem {
+  id: number;
+  supplier_id: number;
+  entry_type: 'bill' | 'payment';
+  amount: number;
+  payment_method: string;
+  description: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface PurchaseBillItem {
+  id: number;
+  bill_number: string;
+  supplier_id: number;
+  supplier_name: string;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  notes: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface PriceHistoryItem {
+  id: number;
+  part_id: number;
+  part_code: string;
+  part_name: string;
+  old_purchase_price?: number;
+  new_purchase_price?: number;
+  old_retail_price: number;
+  new_retail_price: number;
+  changed_by: string;
+  created_at: string;
+}
+
+export interface ExpenseItem {
+  id: number;
+  category: string;
+  description: string;
+  amount: number;
+  expense_date: string;
+  payment_method: string;
+  created_by: string;
+}
+
+export interface FinancialReport {
+  totalSales: number;
+  totalCollected: number;
+  totalReturns: number;
+  totalExpenses: number;
+  totalReceivables: number;
+  totalPayables: number;
+  invoiceCount: number;
+  cogs?: number;
+  netProfit?: number;
+  fastMovingParts: { part_id: number; code: string; name: string; stock_qty: number; total_sold: number; revenue: number }[];
+  deadStockParts: { id: number; code: string; name: string; stock_qty: number; rack_location: string; retail_price: number }[];
+}
+
+export interface StaffProfile {
+  id: number;
+  name: string;
+  phone: string;
+  role_title: string;
+  base_salary: number;
+  commission_percent: number;
+  attendance_status?: 'present' | 'absent' | 'half_day' | 'leave' | null;
+  completed_jobs?: number;
+  total_labor?: number;
+  commission_earned?: number;
+  estimated_payout?: number;
+}
+
 export interface PartItem {
   id: number;
   code: string;

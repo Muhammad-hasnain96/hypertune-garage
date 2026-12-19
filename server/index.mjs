@@ -331,6 +331,62 @@ app.delete('/api/appointments/:id', requireAuth, requireRole('owner', 'cashier')
   return res.json({ deleted: true, id });
 });
 
+app.post('/api/appointments/:id/convert-to-job', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const appt = await queryOne('SELECT * FROM appointments WHERE id = ?', [id]);
+  if (!appt) return res.status(404).json({ error: 'Appointment not found.' });
+
+  // Find or create customer by phone
+  let customer = await queryOne('SELECT * FROM customers WHERE phone = ?', [appt.customer_phone]);
+  if (!customer) {
+    const cRes = await execute(
+      'INSERT INTO customers (type, name, phone, address, balance) VALUES (?, ?, ?, ?, 0)',
+      ['retail', appt.customer_name, appt.customer_phone, 'Islamabad']
+    );
+    customer = await queryOne('SELECT * FROM customers WHERE id = ?', [cRes.lastInsertRowid]);
+  }
+
+  // Find or create vehicle
+  let vehicle = await queryOne(
+    'SELECT * FROM vehicles WHERE customer_id = ? AND brand = ? ORDER BY id DESC LIMIT 1',
+    [customer.id, appt.brand]
+  );
+  if (!vehicle) {
+    const vRes = await execute(
+      'INSERT INTO vehicles (customer_id, plate_number, brand, model, year) VALUES (?, ?, ?, ?, ?)',
+      [customer.id, `NEW-${appt.id}`, appt.brand, appt.model_variant || 'Standard', appt.model_year || '']
+    );
+    vehicle = await queryOne('SELECT * FROM vehicles WHERE id = ?', [vRes.lastInsertRowid]);
+  }
+
+  let jobNumber = `JC-${Math.floor(100000 + Math.random() * 900000)}`;
+  while (await queryOne('SELECT id FROM job_cards WHERE job_number = ?', [jobNumber])) {
+    jobNumber = `JC-${Math.floor(100000 + Math.random() * 900000)}`;
+  }
+
+  const complaint = `Online Booking ${appt.reference_id}: ${appt.service_title}${appt.notes ? ` (${appt.notes})` : ''}`;
+  const jcRes = await execute(
+    `INSERT INTO job_cards (
+      job_number, customer_id, vehicle_id, complaint, vehicle_condition,
+      work_types, status, labor_charges, parts_total, grand_total, created_by
+    ) VALUES (?, ?, ?, ?, ?, 'Mechanical', 'in_progress', 0, 0, 0, ?)`,
+    [jobNumber, customer.id, vehicle.id, complaint, `${appt.model_year} ${appt.brand} ${appt.model_variant} (${appt.powertrain})`, req.user.username]
+  );
+
+  await execute("UPDATE appointments SET status = 'in_progress' WHERE id = ?", [id]);
+  const createdJc = await queryOne('SELECT * FROM job_cards WHERE id = ?', [jcRes.lastInsertRowid]);
+
+  await logAudit({
+    user: req.user,
+    action: 'CONVERT_TO_JOB',
+    entity: 'appointments',
+    entityId: id,
+    details: `Converted booking ${appt.reference_id} -> ${createdJc.job_number}`,
+  });
+
+  return res.status(201).json(createdJc);
+});
+
 app.get('/api/inquiries', requireAuth, async (_req, res) => {
   const rows = await queryAll('SELECT * FROM inquiries ORDER BY id DESC');
   res.json(rows);
@@ -1326,6 +1382,399 @@ app.post('/api/invoices/:id/return', requireAuth, requireRole('owner', 'cashier'
 
   const created = await queryOne('SELECT * FROM credit_notes WHERE id = ?', [cnRes.lastInsertRowid]);
   return res.status(201).json(created);
+});
+
+// Also log part price changes when updated manually via PATCH /api/parts/:id
+app.get('/api/parts/price-history', requireAuth, async (req, res) => {
+  const rows = await queryAll('SELECT * FROM part_price_history ORDER BY id DESC LIMIT 100');
+  if (req.user.role === 'owner') return res.json(rows);
+  return res.json(
+    rows.map(({ old_purchase_price: _op, new_purchase_price: _np, ...rest }) => rest)
+  );
+});
+
+// ==========================================
+// 8. SUPPLIERS & PURCHASE BILLS (PHASE 3)
+// ==========================================
+app.get('/api/suppliers', requireAuth, async (_req, res) => {
+  const rows = await queryAll('SELECT * FROM suppliers ORDER BY id DESC');
+  res.json(rows);
+});
+
+app.post('/api/suppliers', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const { name, company = '', phone, address = '', openingBalance = 0 } = req.body || {};
+  if (!name || !phone) {
+    return res.status(400).json({ error: 'Supplier name and phone are required.' });
+  }
+  const openBal = Number(openingBalance) || 0;
+  const result = await execute(
+    'INSERT INTO suppliers (name, company, phone, address, balance) VALUES (?, ?, ?, ?, ?)',
+    [String(name).trim(), String(company).trim(), String(phone).trim(), String(address).trim(), openBal]
+  );
+  if (openBal !== 0) {
+    await execute(
+      `INSERT INTO supplier_ledger (supplier_id, entry_type, amount, payment_method, description, created_by)
+       VALUES (?, 'bill', ?, 'credit', 'Opening payable balance', ?)`,
+      [result.lastInsertRowid, Math.abs(openBal), req.user.username]
+    );
+  }
+  const created = await queryOne('SELECT * FROM suppliers WHERE id = ?', [result.lastInsertRowid]);
+  await logAudit({
+    user: req.user,
+    action: 'CREATE',
+    entity: 'suppliers',
+    entityId: created.id,
+    details: `Added supplier ${created.name} (${created.company})`,
+  });
+  return res.status(201).json(created);
+});
+
+app.get('/api/suppliers/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const supplier = await queryOne('SELECT * FROM suppliers WHERE id = ?', [id]);
+  if (!supplier) return res.status(404).json({ error: 'Supplier not found.' });
+  const [ledger, bills] = await Promise.all([
+    queryAll('SELECT * FROM supplier_ledger WHERE supplier_id = ? ORDER BY id DESC', [id]),
+    queryAll('SELECT * FROM purchase_bills WHERE supplier_id = ? ORDER BY id DESC', [id]),
+  ]);
+  return res.json({ supplier, ledger, bills });
+});
+
+app.post('/api/suppliers/:id/payment', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const supplierId = Number(req.params.id);
+  const supplier = await queryOne('SELECT * FROM suppliers WHERE id = ?', [supplierId]);
+  if (!supplier) return res.status(404).json({ error: 'Supplier not found.' });
+
+  const { amount, paymentMethod = 'cash', description = 'Supplier payment' } = req.body || {};
+  const numAmt = Number(amount);
+  if (!numAmt || numAmt <= 0) {
+    return res.status(400).json({ error: 'Positive payment amount is required.' });
+  }
+
+  await execute('UPDATE suppliers SET balance = MAX(0, balance - ?) WHERE id = ?', [numAmt, supplierId]);
+  await execute(
+    `INSERT INTO supplier_ledger (supplier_id, entry_type, amount, payment_method, description, created_by)
+     VALUES (?, 'payment', ?, ?, ?, ?)`,
+    [supplierId, numAmt, String(paymentMethod), String(description).trim(), req.user.username]
+  );
+
+  await logAudit({
+    user: req.user,
+    action: 'SUPPLIER_PAYMENT',
+    entity: 'suppliers',
+    entityId: supplierId,
+    details: `Paid PKR ${numAmt} to ${supplier.name} (${paymentMethod})`,
+  });
+
+  const updated = await queryOne('SELECT * FROM suppliers WHERE id = ?', [supplierId]);
+  return res.status(201).json(updated);
+});
+
+app.get('/api/purchases', requireAuth, async (_req, res) => {
+  const rows = await queryAll('SELECT * FROM purchase_bills ORDER BY id DESC LIMIT 100');
+  res.json(rows);
+});
+
+app.post('/api/purchases', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const { supplierId, items = [], paidAmount = 0, notes = '' } = req.body || {};
+  if (!supplierId || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Supplier and at least one part item are required.' });
+  }
+
+  const supplier = await queryOne('SELECT * FROM suppliers WHERE id = ?', [Number(supplierId)]);
+  if (!supplier) return res.status(404).json({ error: 'Supplier not found.' });
+
+  const resolvedItems = [];
+  for (const raw of items) {
+    const part = await queryOne('SELECT * FROM parts WHERE id = ?', [Number(raw.partId)]);
+    if (!part) return res.status(404).json({ error: 'Part not found.' });
+    const qty = Math.max(1, Math.floor(Number(raw.qty) || 1));
+    const unitCost = Math.max(0, Number(raw.unitCost) ?? Number(part.purchase_price));
+    resolvedItems.push({
+      part,
+      qty,
+      unitCost,
+      newRetailPrice: raw.newRetailPrice !== undefined ? Number(raw.newRetailPrice) : Number(part.retail_price),
+      lineTotal: qty * unitCost,
+    });
+  }
+
+  const totalAmount = resolvedItems.reduce((s, x) => s + x.lineTotal, 0);
+  const paid = Math.min(totalAmount, Math.max(0, Number(paidAmount) || 0));
+  const due = Math.max(0, totalAmount - paid);
+
+  let billNumber = `PB-${Math.floor(100000 + Math.random() * 900000)}`;
+  while (await queryOne('SELECT id FROM purchase_bills WHERE bill_number = ?', [billNumber])) {
+    billNumber = `PB-${Math.floor(100000 + Math.random() * 900000)}`;
+  }
+
+  const pbRes = await execute(
+    `INSERT INTO purchase_bills (bill_number, supplier_id, supplier_name, total_amount, paid_amount, due_amount, notes, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [billNumber, supplier.id, supplier.company || supplier.name, totalAmount, paid, due, String(notes).trim(), req.user.username]
+  );
+
+  for (const item of resolvedItems) {
+    await execute(
+      `INSERT INTO purchase_items (purchase_bill_id, part_id, part_code, part_name, qty, unit_cost, line_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [pbRes.lastInsertRowid, item.part.id, item.part.code, item.part.name, item.qty, item.unitCost, item.lineTotal]
+    );
+
+    // Auto-increase stock
+    await execute(
+      'UPDATE parts SET stock_qty = stock_qty + ?, purchase_price = ?, retail_price = ? WHERE id = ?',
+      [item.qty, item.unitCost, item.newRetailPrice, item.part.id]
+    );
+
+    await execute(
+      `INSERT INTO stock_movements (part_id, movement_type, qty_change, to_location, notes, created_by)
+       VALUES (?, 'restock', ?, ?, ?, ?)`,
+      [item.part.id, item.qty, item.part.rack_location || '', `Purchase ${billNumber}`, req.user.username]
+    );
+
+    // Log price history if cost or retail changed
+    if (
+      Number(item.part.purchase_price) !== item.unitCost ||
+      Number(item.part.retail_price) !== item.newRetailPrice
+    ) {
+      await execute(
+        `INSERT INTO part_price_history (part_id, part_code, part_name, old_purchase_price, new_purchase_price, old_retail_price, new_retail_price, changed_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.part.id,
+          item.part.code,
+          item.part.name,
+          Number(item.part.purchase_price),
+          item.unitCost,
+          Number(item.part.retail_price),
+          item.newRetailPrice,
+          req.user.username,
+        ]
+      );
+    }
+  }
+
+  if (due > 0) {
+    await execute('UPDATE suppliers SET balance = balance + ? WHERE id = ?', [due, supplier.id]);
+    await execute(
+      `INSERT INTO supplier_ledger (supplier_id, entry_type, amount, payment_method, description, created_by)
+       VALUES (?, 'bill', ?, 'credit', ?, ?)`,
+      [supplier.id, due, `Purchase Bill ${billNumber} payable`, req.user.username]
+    );
+  }
+
+  await logAudit({
+    user: req.user,
+    action: 'PURCHASE_BILL',
+    entity: 'purchase_bills',
+    entityId: pbRes.lastInsertRowid,
+    details: `${billNumber} (${supplier.name}): Total PKR ${totalAmount}, Due PKR ${due}`,
+  });
+
+  const created = await queryOne('SELECT * FROM purchase_bills WHERE id = ?', [pbRes.lastInsertRowid]);
+  return res.status(201).json(created);
+});
+
+// ==========================================
+// 9. EXPENSES, P&L & STOCK REPORTS (PHASE 3)
+// ==========================================
+app.get('/api/expenses', requireAuth, async (req, res) => {
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  let rows = await queryAll('SELECT * FROM expenses ORDER BY expense_date DESC, id DESC LIMIT 200');
+  if (from) rows = rows.filter((r) => r.expense_date >= from);
+  if (to) rows = rows.filter((r) => r.expense_date <= to);
+  res.json(rows);
+});
+
+app.post('/api/expenses', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const { category = 'Misc', description, amount, expenseDate, paymentMethod = 'cash' } = req.body || {};
+  const numAmt = Number(amount);
+  if (!description || !numAmt || numAmt <= 0 || !expenseDate) {
+    return res.status(400).json({ error: 'Category, description, positive amount, and date are required.' });
+  }
+  const result = await execute(
+    'INSERT INTO expenses (category, description, amount, expense_date, payment_method, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+    [String(category), String(description).trim(), numAmt, String(expenseDate), String(paymentMethod), req.user.username]
+  );
+  const created = await queryOne('SELECT * FROM expenses WHERE id = ?', [result.lastInsertRowid]);
+  await logAudit({
+    user: req.user,
+    action: 'EXPENSE',
+    entity: 'expenses',
+    entityId: created.id,
+    details: `${category}: PKR ${numAmt} (${description})`,
+  });
+  return res.status(201).json(created);
+});
+
+app.delete('/api/expenses/:id', requireAuth, requireRole('owner'), async (req, res) => {
+  const id = Number(req.params.id);
+  const info = await execute('DELETE FROM expenses WHERE id = ?', [id]);
+  if (info.rowsAffected === 0) return res.status(404).json({ error: 'Expense not found.' });
+  await logAudit({ user: req.user, action: 'DELETE', entity: 'expenses', entityId: id, details: `Deleted expense #${id}` });
+  return res.json({ deleted: true, id });
+});
+
+app.get('/api/reports/financial', requireAuth, async (req, res) => {
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+
+  let invoices = await queryAll('SELECT * FROM invoices');
+  let returns = await queryAll('SELECT * FROM credit_notes');
+  let expenses = await queryAll('SELECT * FROM expenses');
+
+  if (from) {
+    invoices = invoices.filter((i) => i.created_at.slice(0, 10) >= from);
+    returns = returns.filter((r) => r.created_at.slice(0, 10) >= from);
+    expenses = expenses.filter((e) => e.expense_date >= from);
+  }
+  if (to) {
+    invoices = invoices.filter((i) => i.created_at.slice(0, 10) <= to);
+    returns = returns.filter((r) => r.created_at.slice(0, 10) <= to);
+    expenses = expenses.filter((e) => e.expense_date <= to);
+  }
+
+  const totalSales = invoices.reduce((s, i) => s + Number(i.grand_total), 0);
+  const totalCollected = invoices.reduce((s, i) => s + Number(i.paid_amount), 0);
+  const totalReturns = returns.reduce((s, r) => s + Number(r.refund_amount), 0);
+  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
+
+  const receivablesRow = await queryOne('SELECT COALESCE(SUM(balance), 0) AS total FROM customers WHERE balance > 0');
+  const payablesRow = await queryOne('SELECT COALESCE(SUM(balance), 0) AS total FROM suppliers WHERE balance > 0');
+
+  // Fast-moving & Dead-stock analytics
+  const soldStats = await queryAll(`
+    SELECT ii.part_id, p.code, p.name, p.stock_qty, SUM(ii.qty) AS total_sold, SUM(ii.line_total) AS revenue
+    FROM invoice_items ii
+    JOIN parts p ON p.id = ii.part_id
+    WHERE ii.item_type = 'part' AND ii.part_id IS NOT NULL
+    GROUP BY ii.part_id
+    ORDER BY total_sold DESC
+    LIMIT 10
+  `);
+
+  const deadStock = await queryAll(`
+    SELECT p.id, p.code, p.name, p.stock_qty, p.rack_location, p.retail_price
+    FROM parts p
+    WHERE p.stock_qty > 0
+      AND p.id NOT IN (SELECT DISTINCT part_id FROM invoice_items WHERE part_id IS NOT NULL)
+    ORDER BY p.stock_qty DESC
+    LIMIT 10
+  `);
+
+  const payload = {
+    totalSales,
+    totalCollected,
+    totalReturns,
+    totalExpenses,
+    totalReceivables: Number(receivablesRow?.total ?? 0),
+    totalPayables: Number(payablesRow?.total ?? 0),
+    invoiceCount: invoices.length,
+    fastMovingParts: soldStats,
+    deadStockParts: deadStock,
+  };
+
+  if (req.user.role === 'owner') {
+    const cogsRow = await queryOne(`
+      SELECT COALESCE(SUM(ii.qty * p.purchase_price), 0) AS cogs
+      FROM invoice_items ii
+      JOIN parts p ON p.id = ii.part_id
+      JOIN invoices inv ON inv.id = ii.invoice_id
+      WHERE ii.item_type = 'part'
+        ${from ? `AND date(inv.created_at) >= '${from.replace(/[^0-9-]/g, '')}'` : ''}
+        ${to ? `AND date(inv.created_at) <= '${to.replace(/[^0-9-]/g, '')}'` : ''}
+    `);
+    const cogs = Number(cogsRow?.cogs ?? 0);
+    const netProfit = totalSales - totalReturns - cogs - totalExpenses;
+    payload.cogs = cogs;
+    payload.netProfit = netProfit;
+  }
+
+  return res.json(payload);
+});
+
+// ==========================================
+// 10. STAFF, ATTENDANCE & COMMISSION (PHASE 3)
+// ==========================================
+app.get('/api/staff', requireAuth, async (_req, res) => {
+  const rows = await queryAll('SELECT * FROM staff_profiles ORDER BY id ASC');
+  res.json(rows);
+});
+
+app.post('/api/staff', requireAuth, requireRole('owner'), async (req, res) => {
+  const { name, phone = '', roleTitle = 'Mechanic', baseSalary = 0, commissionPercent = 0 } = req.body || {};
+  if (!name) return res.status(400).json({ error: 'Staff name is required.' });
+  const result = await execute(
+    'INSERT INTO staff_profiles (name, phone, role_title, base_salary, commission_percent) VALUES (?, ?, ?, ?, ?)',
+    [String(name).trim(), String(phone).trim(), String(roleTitle).trim(), Number(baseSalary) || 0, Number(commissionPercent) || 0]
+  );
+  const created = await queryOne('SELECT * FROM staff_profiles WHERE id = ?', [result.lastInsertRowid]);
+  await logAudit({ user: req.user, action: 'CREATE', entity: 'staff_profiles', entityId: created.id, details: `Added staff ${created.name}` });
+  return res.status(201).json(created);
+});
+
+app.get('/api/staff/attendance', requireAuth, async (req, res) => {
+  const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+  const staff = await queryAll('SELECT * FROM staff_profiles WHERE active = 1 ORDER BY id ASC');
+  const marks = await queryAll('SELECT * FROM staff_attendance WHERE attendance_date = ?', [date]);
+
+  const merged = staff.map((s) => {
+    const m = marks.find((x) => Number(x.staff_id) === Number(s.id));
+    return {
+      ...s,
+      attendance_date: date,
+      attendance_status: m?.status || null,
+    };
+  });
+  res.json(merged);
+});
+
+app.post('/api/staff/attendance', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
+  const { staffId, date, status } = req.body || {};
+  if (!staffId || !date || !['present', 'absent', 'half_day', 'leave'].includes(status)) {
+    return res.status(400).json({ error: 'staffId, date, and valid status are required.' });
+  }
+
+  const existing = await queryOne(
+    'SELECT id FROM staff_attendance WHERE staff_id = ? AND attendance_date = ?',
+    [Number(staffId), String(date)]
+  );
+  if (existing) {
+    await execute(
+      'UPDATE staff_attendance SET status = ?, marked_by = ? WHERE id = ?',
+      [status, req.user.username, existing.id]
+    );
+  } else {
+    await execute(
+      'INSERT INTO staff_attendance (staff_id, attendance_date, status, marked_by) VALUES (?, ?, ?, ?)',
+      [Number(staffId), String(date), status, req.user.username]
+    );
+  }
+  return res.json({ ok: true, staffId: Number(staffId), date, status });
+});
+
+app.get('/api/staff/performance', requireAuth, async (_req, res) => {
+  const staff = await queryAll('SELECT * FROM staff_profiles WHERE active = 1 ORDER BY id ASC');
+  const jobs = await queryAll("SELECT assigned_mechanic_name, labor_charges, status FROM job_cards WHERE status IN ('completed', 'delivered')");
+
+  const summary = staff.map((s) => {
+    const myJobs = jobs.filter(
+      (j) => (j.assigned_mechanic_name || '').toLowerCase() === s.name.toLowerCase()
+    );
+    const totalLabor = myJobs.reduce((sum, j) => sum + Number(j.labor_charges || 0), 0);
+    const commissionEarned = Math.round((totalLabor * Number(s.commission_percent || 0)) / 100);
+    return {
+      ...s,
+      completed_jobs: myJobs.length,
+      total_labor: totalLabor,
+      commission_earned: commissionEarned,
+      estimated_payout: Number(s.base_salary || 0) + commissionEarned,
+    };
+  });
+
+  res.json(summary);
 });
 
 // Serve built frontend in production if dist/ exists (local/VPS)
