@@ -119,9 +119,11 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
           <div className="py-12 text-center text-xs text-slate-400">Loading invoice...</div>
         ) : (
           <div
+            id="invoice-print-area"
+            data-print-format={format}
             dir={lang === 'ur' ? 'rtl' : 'ltr'}
             className={`mx-auto rounded-2xl bg-white p-6 text-slate-900 shadow-lg print:shadow-none ${
-              format === 'thermal' ? 'max-w-[320px] text-xs' : 'w-full text-sm'
+              format === 'thermal' ? 'max-w-[300px] text-xs' : 'w-full text-sm'
             }`}
           >
             {/* Header */}
