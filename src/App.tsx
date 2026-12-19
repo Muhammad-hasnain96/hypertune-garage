@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -15,7 +15,8 @@ import { BlogPage } from './pages/BlogPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { FaqPage, LegalPage, LocationsPage, TestimonialsPage } from './pages/ExtraPages';
-import { AdminPage } from './pages/AdminPage';
+
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -68,8 +69,22 @@ export function App() {
             <Route path="/terms/" element={<LegalPage type="terms" />} />
             <Route path="/warranty" element={<LegalPage type="warranty" />} />
             <Route path="/warranty/" element={<LegalPage type="warranty" />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="/admin/" element={<AdminPage />} />
+            <Route
+              path="/admin"
+              element={
+                <Suspense fallback={<div className="py-20 text-center text-sm text-slate-400">Loading ERP Portal...</div>}>
+                  <AdminPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/admin/"
+              element={
+                <Suspense fallback={<div className="py-20 text-center text-sm text-slate-400">Loading ERP Portal...</div>}>
+                  <AdminPage />
+                </Suspense>
+              }
+            />
             <Route path="*" element={<HomePage />} />
           </Routes>
         </main>

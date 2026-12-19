@@ -3,7 +3,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureDbReady, execute, logAudit, queryAll, queryOne } from './db.mjs';
+import { client, ensureDbReady, execute, logAudit, queryAll, queryOne } from './db.mjs';
 import { hashPassword, requireAuth, requireRole, signToken, verifyPassword } from './auth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,21 +38,26 @@ function sanitizePartForRole(part, role) {
 // 1. PUBLIC HEALTH & WEBSITE ENDPOINTS
 // ==========================================
 app.get('/api/health', async (_req, res) => {
-  const appointments = (await queryOne('SELECT COUNT(*) AS cnt FROM appointments'))?.cnt ?? 0;
-  const inquiries = (await queryOne('SELECT COUNT(*) AS cnt FROM inquiries'))?.cnt ?? 0;
-  const testimonials = (await queryOne('SELECT COUNT(*) AS cnt FROM testimonials'))?.cnt ?? 0;
-  const parts = (await queryOne('SELECT COUNT(*) AS cnt FROM parts'))?.cnt ?? 0;
-  const customers = (await queryOne('SELECT COUNT(*) AS cnt FROM customers'))?.cnt ?? 0;
+  const [aRes, iRes, tRes, pRes, cRes] = await client.batch(
+    [
+      'SELECT COUNT(*) AS cnt FROM appointments',
+      'SELECT COUNT(*) AS cnt FROM inquiries',
+      'SELECT COUNT(*) AS cnt FROM testimonials',
+      'SELECT COUNT(*) AS cnt FROM parts',
+      'SELECT COUNT(*) AS cnt FROM customers',
+    ],
+    'read'
+  );
 
   res.json({
     ok: true,
     database: process.env.TURSO_DATABASE_URL ? 'turso-libsql' : 'sqlite',
     counts: {
-      appointments: Number(appointments),
-      inquiries: Number(inquiries),
-      testimonials: Number(testimonials),
-      parts: Number(parts),
-      customers: Number(customers),
+      appointments: Number(aRes.rows[0]?.cnt ?? 0),
+      inquiries: Number(iRes.rows[0]?.cnt ?? 0),
+      testimonials: Number(tRes.rows[0]?.cnt ?? 0),
+      parts: Number(pRes.rows[0]?.cnt ?? 0),
+      customers: Number(cRes.rows[0]?.cnt ?? 0),
     },
   });
 });
@@ -257,26 +262,29 @@ app.get('/api/audit-logs', requireAuth, requireRole('owner'), async (_req, res) 
 // ==========================================
 app.get('/api/erp/summary', requireAuth, async (_req, res) => {
   const [totalParts, lowStock, totalCustomers, totalReceivables, pendingAppts, newInquiries, activeJobs, todaySales] =
-    await Promise.all([
-      queryOne('SELECT COUNT(*) AS cnt FROM parts'),
-      queryOne('SELECT COUNT(*) AS cnt FROM parts WHERE stock_qty <= min_stock_alert'),
-      queryOne('SELECT COUNT(*) AS cnt FROM customers'),
-      queryOne('SELECT COALESCE(SUM(balance), 0) AS total FROM customers WHERE balance > 0'),
-      queryOne("SELECT COUNT(*) AS cnt FROM appointments WHERE status = 'pending'"),
-      queryOne("SELECT COUNT(*) AS cnt FROM inquiries WHERE status = 'new'"),
-      queryOne("SELECT COUNT(*) AS cnt FROM job_cards WHERE status IN ('waiting', 'in_progress')"),
-      queryOne("SELECT COALESCE(SUM(grand_total), 0) AS total FROM invoices WHERE date(created_at) = date('now')"),
-    ]);
+    await client.batch(
+      [
+        'SELECT COUNT(*) AS cnt FROM parts',
+        'SELECT COUNT(*) AS cnt FROM parts WHERE stock_qty <= min_stock_alert',
+        'SELECT COUNT(*) AS cnt FROM customers',
+        'SELECT COALESCE(SUM(balance), 0) AS total FROM customers WHERE balance > 0',
+        "SELECT COUNT(*) AS cnt FROM appointments WHERE status = 'pending'",
+        "SELECT COUNT(*) AS cnt FROM inquiries WHERE status = 'new'",
+        "SELECT COUNT(*) AS cnt FROM job_cards WHERE status IN ('waiting', 'in_progress')",
+        "SELECT COALESCE(SUM(grand_total), 0) AS total FROM invoices WHERE date(created_at) = date('now')",
+      ],
+      'read'
+    );
 
   res.json({
-    totalParts: Number(totalParts?.cnt ?? 0),
-    lowStockCount: Number(lowStock?.cnt ?? 0),
-    totalCustomers: Number(totalCustomers?.cnt ?? 0),
-    totalReceivables: Number(totalReceivables?.total ?? 0),
-    pendingAppointments: Number(pendingAppts?.cnt ?? 0),
-    newInquiries: Number(newInquiries?.cnt ?? 0),
-    activeJobCards: Number(activeJobs?.cnt ?? 0),
-    todaySales: Number(todaySales?.total ?? 0),
+    totalParts: Number(totalParts.rows[0]?.cnt ?? 0),
+    lowStockCount: Number(lowStock.rows[0]?.cnt ?? 0),
+    totalCustomers: Number(totalCustomers.rows[0]?.cnt ?? 0),
+    totalReceivables: Number(totalReceivables.rows[0]?.total ?? 0),
+    pendingAppointments: Number(pendingAppts.rows[0]?.cnt ?? 0),
+    newInquiries: Number(newInquiries.rows[0]?.cnt ?? 0),
+    activeJobCards: Number(activeJobs.rows[0]?.cnt ?? 0),
+    todaySales: Number(todaySales.rows[0]?.total ?? 0),
   });
 });
 

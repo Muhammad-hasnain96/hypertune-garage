@@ -356,13 +356,23 @@ async function runMigrationsAndSeed() {
     )`,
   ];
 
-  for (const sql of statements) {
-    await client.execute(sql);
-  }
+  await client.batch(statements, 'write');
+
+  // Check seed counts in a single batch round-trip
+  const [uRes, tRes, pRes, cRes, sRes, stRes] = await client.batch(
+    [
+      'SELECT COUNT(*) AS cnt FROM users',
+      'SELECT COUNT(*) AS cnt FROM testimonials',
+      'SELECT COUNT(*) AS cnt FROM parts',
+      'SELECT COUNT(*) AS cnt FROM customers',
+      'SELECT COUNT(*) AS cnt FROM suppliers',
+      'SELECT COUNT(*) AS cnt FROM staff_profiles',
+    ],
+    'read'
+  );
 
   // Seed default users
-  const userCount = await queryOne('SELECT COUNT(*) AS cnt FROM users');
-  if (!userCount || Number(userCount.cnt) === 0) {
+  if (Number(uRes.rows[0]?.cnt ?? 0) === 0) {
     await execute(
       'INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)',
       ['owner', 'Workshop Owner', 'owner', hashPassword('owner123')]
@@ -378,8 +388,7 @@ async function runMigrationsAndSeed() {
   }
 
   // Seed testimonials
-  const tCount = await queryOne('SELECT COUNT(*) AS cnt FROM testimonials');
-  if (!tCount || Number(tCount.cnt) === 0) {
+  if (Number(tRes.rows[0]?.cnt ?? 0) === 0) {
     const seeds = [
       ['Usman Tariq', 'BMW 530i (G30)', 'ISTA+ Diagnostics & Cooling Overhaul', 5, 'Other workshops wanted to replace half my engine. HyperTune traced the coolant leak with a pressure test, fixed the housing cleanly, and coded out my warning lights.', '2 weeks ago'],
       ['Hamza Qureshi', 'Haval H6 HEV', 'Full Body 10-Mil Gloss PPF', 5, 'Zero visible seams and super clean edges around the badges. Their Sector O-9 studio is genuinely dust-free and professional.', '1 month ago'],
@@ -395,8 +404,7 @@ async function runMigrationsAndSeed() {
   }
 
   // Seed sample parts if empty
-  const partsCount = await queryOne('SELECT COUNT(*) AS cnt FROM parts');
-  if (!partsCount || Number(partsCount.cnt) === 0) {
+  if (Number(pRes.rows[0]?.cnt ?? 0) === 0) {
     const partSeeds = [
       ['HT-OIL-5W30', 'Liqui Moly Leichtlauf 5W-30 (4L)', 'Liqui Moly', 'BMW / Mercedes / Toyota / Honda', 'Rack 1 - Bin A - Shelf 1', 10500, 13500, 12200, 18, 5],
       ['HT-FLT-TOY01', 'Toyota Genuine Oil Filter 90915-YZZE1', 'Toyota OEM', 'Corolla / Prius / Yaris / Aqua', 'Rack 2 - Bin B - Shelf 2', 1450, 2200, 1850, 32, 8],
@@ -414,8 +422,7 @@ async function runMigrationsAndSeed() {
   }
 
   // Seed sample customers & vehicles if empty
-  const custCount = await queryOne('SELECT COUNT(*) AS cnt FROM customers');
-  if (!custCount || Number(custCount.cnt) === 0) {
+  if (Number(cRes.rows[0]?.cnt ?? 0) === 0) {
     const c1 = await execute(
       'INSERT INTO customers (type, name, phone, address, balance) VALUES (?, ?, ?, ?, ?)',
       ['retail', 'Bilal Ahmed', '+923001122334', 'Sector F-10, Islamabad', 4500]
@@ -447,8 +454,7 @@ async function runMigrationsAndSeed() {
   }
 
   // Seed sample supplier if empty
-  const supCount = await queryOne('SELECT COUNT(*) AS cnt FROM suppliers');
-  if (!supCount || Number(supCount.cnt) === 0) {
+  if (Number(sRes.rows[0]?.cnt ?? 0) === 0) {
     await execute(
       'INSERT INTO suppliers (name, company, phone, address, balance) VALUES (?, ?, ?, ?, ?)',
       ['Tariq Mahmood', 'AutoZone Wholesale Distributors', '+923215554433', 'Mithu Khan Road, Rawalpindi', 0]
@@ -456,8 +462,7 @@ async function runMigrationsAndSeed() {
   }
 
   // Seed sample staff profiles if empty
-  const staffCount = await queryOne('SELECT COUNT(*) AS cnt FROM staff_profiles');
-  if (!staffCount || Number(staffCount.cnt) === 0) {
+  if (Number(stRes.rows[0]?.cnt ?? 0) === 0) {
     const mechUser = await queryOne("SELECT id FROM users WHERE username = 'mechanic'");
     const cashUser = await queryOne("SELECT id FROM users WHERE username = 'cashier'");
     await execute(
