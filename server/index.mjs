@@ -1721,6 +1721,97 @@ app.post('/api/staff', requireAuth, requireRole('owner'), async (req, res) => {
   return res.status(201).json(created);
 });
 
+app.patch('/api/staff/:id', requireAuth, requireRole('owner'), async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await queryOne('SELECT * FROM staff_profiles WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Staff member not found.' });
+
+  const {
+    name = existing.name,
+    phone = existing.phone,
+    roleTitle = existing.role_title,
+    baseSalary = existing.base_salary,
+    commissionPercent = existing.commission_percent,
+    active = existing.active,
+  } = req.body || {};
+
+  if (!String(name).trim()) {
+    return res.status(400).json({ error: 'Staff name is required.' });
+  }
+
+  await execute(
+    `UPDATE staff_profiles
+     SET name = ?, phone = ?, role_title = ?, base_salary = ?, commission_percent = ?, active = ?
+     WHERE id = ?`,
+    [
+      String(name).trim(),
+      String(phone).trim(),
+      String(roleTitle).trim(),
+      Number(baseSalary) || 0,
+      Number(commissionPercent) || 0,
+      active ? 1 : 0,
+      id,
+    ]
+  );
+
+  const updated = await queryOne('SELECT * FROM staff_profiles WHERE id = ?', [id]);
+  await logAudit({
+    user: req.user,
+    action: 'UPDATE',
+    entity: 'staff_profiles',
+    entityId: id,
+    details: `Updated staff ${updated.name} (Salary: ${updated.base_salary}, Comm: ${updated.commission_percent}%)`,
+  });
+  return res.json(updated);
+});
+
+app.delete('/api/staff/:id', requireAuth, requireRole('owner'), async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = await queryOne('SELECT name FROM staff_profiles WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: 'Staff member not found.' });
+  await execute('DELETE FROM staff_profiles WHERE id = ?', [id]);
+  await logAudit({
+    user: req.user,
+    action: 'DELETE',
+    entity: 'staff_profiles',
+    entityId: id,
+    details: `Deleted staff ${existing.name}`,
+  });
+  return res.json({ deleted: true, id });
+});
+
+app.get('/api/staff/attendance/report', requireAuth, async (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const defaultFrom = `${today.slice(0, 7)}-01`;
+  const from = String(req.query.from || defaultFrom);
+  const to = String(req.query.to || today);
+
+  const [staff, records] = await Promise.all([
+    queryAll('SELECT * FROM staff_profiles ORDER BY id ASC'),
+    queryAll(
+      'SELECT * FROM staff_attendance WHERE attendance_date >= ? AND attendance_date <= ? ORDER BY attendance_date DESC',
+      [from, to]
+    ),
+  ]);
+
+  const summary = staff.map((s) => {
+    const mine = records.filter((r) => Number(r.staff_id) === Number(s.id));
+    return {
+      id: s.id,
+      name: s.name,
+      role_title: s.role_title,
+      phone: s.phone,
+      present: mine.filter((m) => m.status === 'present').length,
+      half_day: mine.filter((m) => m.status === 'half_day').length,
+      leave: mine.filter((m) => m.status === 'leave').length,
+      absent: mine.filter((m) => m.status === 'absent').length,
+      total_marked: mine.length,
+    };
+  });
+
+  res.json({ from, to, summary });
+});
+
 app.get('/api/staff/attendance', requireAuth, async (req, res) => {
   const date = String(req.query.date || new Date().toISOString().slice(0, 10));
   const staff = await queryAll('SELECT * FROM staff_profiles WHERE active = 1 ORDER BY id ASC');
