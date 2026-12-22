@@ -216,7 +216,7 @@ export function AdminPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="owner / cashier / mechanic"
+                placeholder="Enter your username"
                 className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none"
               />
             </div>
@@ -250,32 +250,6 @@ export function AdminPage() {
               {loggingIn ? 'Signing in...' : 'Sign In to Workshop ERP'}
             </button>
           </form>
-
-          {/* Quick Demo Fill */}
-          <div className="mt-6 border-t border-slate-800 pt-4">
-            <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Quick Demo Role Fill
-            </p>
-            <div className="grid grid-cols-3 gap-2 text-[11px]">
-              {[
-                { u: 'owner', p: 'owner123', label: 'Owner' },
-                { u: 'cashier', p: 'cashier123', label: 'Cashier' },
-                { u: 'mechanic', p: 'mechanic123', label: 'Mechanic' },
-              ].map((demo) => (
-                <button
-                  key={demo.u}
-                  type="button"
-                  onClick={() => {
-                    setUsername(demo.u);
-                    setPassword(demo.p);
-                  }}
-                  className="rounded-xl border border-slate-800 bg-slate-900/70 py-2 font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-cyan-400 cursor-pointer"
-                >
-                  {demo.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     );
