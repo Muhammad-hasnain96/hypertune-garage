@@ -274,6 +274,7 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
                 return (
                   p.name.toLowerCase().includes(pq) ||
                   p.code.toLowerCase().includes(pq) ||
+                  (p.alt_codes || '').toLowerCase().includes(pq) ||
                   (p.brand || '').toLowerCase().includes(pq)
                 );
               })

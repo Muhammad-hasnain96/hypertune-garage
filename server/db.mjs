@@ -170,6 +170,7 @@ async function runMigrationsAndSeed() {
       brand TEXT DEFAULT '',
       compatible_vehicle TEXT DEFAULT '',
       rack_location TEXT DEFAULT '',
+      alt_codes TEXT DEFAULT '',
       weight_value REAL NOT NULL DEFAULT 0,
       weight_unit TEXT NOT NULL DEFAULT 'kg',
       purchase_price REAL NOT NULL DEFAULT 0,
@@ -392,6 +393,7 @@ async function runMigrationsAndSeed() {
   const alterStatements = [
     "ALTER TABLE parts ADD COLUMN weight_value REAL NOT NULL DEFAULT 0",
     "ALTER TABLE parts ADD COLUMN weight_unit TEXT NOT NULL DEFAULT 'kg'",
+    "ALTER TABLE parts ADD COLUMN alt_codes TEXT DEFAULT ''",
     "ALTER TABLE purchase_bills ADD COLUMN total_weight_kg REAL NOT NULL DEFAULT 0",
     "ALTER TABLE purchase_items ADD COLUMN weight_value REAL NOT NULL DEFAULT 0",
     "ALTER TABLE purchase_items ADD COLUMN weight_unit TEXT NOT NULL DEFAULT 'kg'",

@@ -433,6 +433,7 @@ app.get('/api/parts', requireAuth, async (req, res) => {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.code.toLowerCase().includes(q) ||
+        (p.alt_codes || '').toLowerCase().includes(q) ||
         (p.brand || '').toLowerCase().includes(q) ||
         (p.compatible_vehicle || '').toLowerCase().includes(q) ||
         (p.rack_location || '').toLowerCase().includes(q)
@@ -451,6 +452,7 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
     brand = '',
     compatibleVehicle = '',
     rackLocation = '',
+    altCodes = '',
     weightValue = 0,
     weightUnit = 'kg',
     purchasePrice = 0,
@@ -473,16 +475,17 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
   const safePurchase = req.user.role === 'owner' ? Number(purchasePrice) || 0 : 0;
   const result = await execute(
     `INSERT INTO parts (
-      code, name, brand, compatible_vehicle, rack_location,
+      code, name, brand, compatible_vehicle, rack_location, alt_codes,
       weight_value, weight_unit,
       purchase_price, retail_price, wholesale_price, stock_qty, min_stock_alert
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       cleanCode,
       String(name).trim(),
       String(brand).trim(),
       String(compatibleVehicle).trim(),
       String(rackLocation).trim(),
+      String(altCodes).trim().toUpperCase(),
       Math.max(0, Number(weightValue) || 0),
       safeUnit,
       safePurchase,
@@ -510,10 +513,12 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
   if (!existing) return res.status(404).json({ error: 'Part not found.' });
 
   const {
+    code = existing.code,
     name = existing.name,
     brand = existing.brand,
     compatibleVehicle = existing.compatible_vehicle,
     rackLocation = existing.rack_location,
+    altCodes,
     weightValue = existing.weight_value,
     weightUnit = existing.weight_unit,
     purchasePrice,
@@ -522,6 +527,22 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
     minStockAlert = existing.min_stock_alert,
   } = req.body || {};
 
+  const nextCode = String(code).trim().toUpperCase() || existing.code;
+  if (nextCode !== existing.code) {
+    const dup = await queryOne('SELECT id FROM parts WHERE code = ? AND id != ?', [nextCode, id]);
+    if (dup) {
+      return res.status(409).json({ error: `Part code ${nextCode} already exists.` });
+    }
+  }
+
+  // Auto-preserve old SKU in alt_codes when SKU changes
+  let nextAltCodes = altCodes !== undefined ? String(altCodes).trim().toUpperCase() : String(existing.alt_codes || '');
+  if (nextCode !== existing.code) {
+    const list = nextAltCodes.split(',').map((s) => s.trim()).filter(Boolean);
+    if (!list.includes(existing.code)) list.push(existing.code);
+    nextAltCodes = list.join(', ');
+  }
+
   const nextPurchase =
     req.user.role === 'owner' && purchasePrice !== undefined
       ? Number(purchasePrice)
@@ -529,15 +550,17 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
 
   await execute(
     `UPDATE parts SET
-      name = ?, brand = ?, compatible_vehicle = ?, rack_location = ?,
+      code = ?, name = ?, brand = ?, compatible_vehicle = ?, rack_location = ?, alt_codes = ?,
       weight_value = ?, weight_unit = ?,
       purchase_price = ?, retail_price = ?, wholesale_price = ?, min_stock_alert = ?
      WHERE id = ?`,
     [
+      nextCode,
       String(name).trim(),
       String(brand).trim(),
       String(compatibleVehicle).trim(),
       String(rackLocation).trim(),
+      nextAltCodes,
       Math.max(0, Number(weightValue) || 0),
       weightUnit === 'g' ? 'g' : weightUnit === 'L' ? 'L' : 'kg',
       nextPurchase,
@@ -554,7 +577,7 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
     action: 'UPDATE',
     entity: 'parts',
     entityId: id,
-    details: `Updated part ${updated.code}`,
+    details: `Updated part ${updated.code}${nextCode !== existing.code ? ` (was ${existing.code})` : ''}`,
   });
   return res.json(sanitizePartForRole(updated, req.user.role));
 });

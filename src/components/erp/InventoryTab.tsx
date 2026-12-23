@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Download,
+  Edit2,
   FileSpreadsheet,
   MapPin,
   Plus,
   QrCode,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { PartItem, StockMovement, UserRole, erpFetch } from './ErpTypes';
 import { QrLabelModal } from './QrLabelModal';
@@ -48,6 +50,21 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
   const [moveNotes, setMoveNotes] = useState('');
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [qrPart, setQrPart] = useState<PartItem | null>(null);
+  const [editPart, setEditPart] = useState<PartItem | null>(null);
+  const [editForm, setEditForm] = useState({
+    code: '',
+    altCodes: '',
+    name: '',
+    brand: '',
+    compatibleVehicle: '',
+    rackLocation: '',
+    weightValue: '',
+    weightUnit: 'kg' as 'kg' | 'g' | 'L',
+    purchasePrice: '',
+    retailPrice: '',
+    wholesalePrice: '',
+    minStockAlert: '5',
+  });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -159,6 +176,56 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed.');
+    }
+  };
+
+  const openEditPart = (part: PartItem) => {
+    setEditPart(part);
+    setEditForm({
+      code: part.code,
+      altCodes: part.alt_codes || '',
+      name: part.name,
+      brand: part.brand || '',
+      compatibleVehicle: part.compatible_vehicle || '',
+      rackLocation: part.rack_location || '',
+      weightValue: part.weight_value ? String(part.weight_value) : '',
+      weightUnit: part.weight_unit === 'g' ? 'g' : part.weight_unit === 'L' ? 'L' : 'kg',
+      purchasePrice: part.purchase_price !== undefined ? String(part.purchase_price) : '',
+      retailPrice: String(part.retail_price),
+      wholesalePrice: String(part.wholesale_price),
+      minStockAlert: String(part.min_stock_alert),
+    });
+  };
+
+  const handleEditPartSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPart) return;
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await erpFetch(`/api/parts/${editPart.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          code: editForm.code,
+          altCodes: editForm.altCodes,
+          name: editForm.name,
+          brand: editForm.brand,
+          compatibleVehicle: editForm.compatibleVehicle,
+          rackLocation: editForm.rackLocation,
+          weightValue: Number(editForm.weightValue) || 0,
+          weightUnit: editForm.weightUnit,
+          purchasePrice: role === 'owner' && editForm.purchasePrice !== '' ? Number(editForm.purchasePrice) : undefined,
+          retailPrice: Number(editForm.retailPrice) || 0,
+          wholesalePrice: Number(editForm.wholesalePrice) || 0,
+          minStockAlert: Number(editForm.minStockAlert) || 5,
+        }),
+      });
+      setEditPart(null);
+      setStatusMsg('Part & SKU updated (previous SKU preserved in Old SKUs).');
+      await loadParts();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Update failed.');
     }
   };
 
@@ -438,6 +505,11 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
                   <p className="text-xs text-slate-400">
                     {part.brand || 'OEM'} • {part.compatible_vehicle || 'Universal'}
                   </p>
+                  {part.alt_codes && (
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      Old SKUs: <span className="font-mono text-slate-400">{part.alt_codes}</span>
+                    </p>
+                  )}
                 </div>
 
                 <div className="text-right shrink-0">
@@ -467,6 +539,14 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
 
               {canEdit && (
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800/80 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openEditPart(part)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:border-cyan-500 cursor-pointer"
+                  >
+                    <Edit2 className="h-3.5 w-3.5" />
+                    <span>Edit / SKU</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setQrPart(part)}
@@ -501,6 +581,169 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
       </div>
 
       {qrPart && <QrLabelModal part={qrPart} onClose={() => setQrPart(null)} />}
+
+      {/* Edit Part / SKU Modal */}
+      {editPart && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md"
+          onClick={() => setEditPart(null)}
+        >
+          <form
+            onSubmit={handleEditPartSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto space-y-3 rounded-3xl border border-slate-800 bg-[#070b12] p-6"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-display text-lg font-bold text-white">Edit Part &amp; Update SKU</h3>
+              <button type="button" onClick={() => setEditPart(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Current Part Code / SKU *</label>
+                <input
+                  required
+                  value={editForm.code}
+                  onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Old / Alternate SKUs (auto-saved)</label>
+                <input
+                  placeholder="e.g. OLD-SKU-1, OLD-SKU-2"
+                  value={editForm.altCodes}
+                  onChange={(e) => setEditForm({ ...editForm, altCodes: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-400">Part Name *</label>
+              <input
+                required
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Brand</label>
+                <input
+                  value={editForm.brand}
+                  onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Compatible Vehicle</label>
+                <input
+                  value={editForm.compatibleVehicle}
+                  onChange={(e) => setEditForm({ ...editForm, compatibleVehicle: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Rack Location</label>
+                <input
+                  value={editForm.rackLocation}
+                  onChange={(e) => setEditForm({ ...editForm, rackLocation: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Weight / Volume</label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    step="any"
+                    min={0}
+                    value={editForm.weightValue}
+                    onChange={(e) => setEditForm({ ...editForm, weightValue: e.target.value })}
+                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                  <select
+                    value={editForm.weightUnit}
+                    onChange={(e) => setEditForm({ ...editForm, weightUnit: e.target.value as 'kg' | 'g' | 'L' })}
+                    className="rounded-xl border border-slate-800 bg-slate-900 px-2 py-2 text-xs font-bold text-cyan-400"
+                  >
+                    <option value="kg">kg</option>
+                    <option value="g">g</option>
+                    <option value="L">L</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {role === 'owner' && (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-400">Cost (PKR)</label>
+                  <input
+                    type="number"
+                    value={editForm.purchasePrice}
+                    onChange={(e) => setEditForm({ ...editForm, purchasePrice: e.target.value })}
+                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Retail (PKR)</label>
+                <input
+                  type="number"
+                  required
+                  value={editForm.retailPrice}
+                  onChange={(e) => setEditForm({ ...editForm, retailPrice: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Wholesale</label>
+                <input
+                  type="number"
+                  required
+                  value={editForm.wholesalePrice}
+                  onChange={(e) => setEditForm({ ...editForm, wholesalePrice: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Min Alert</label>
+                <input
+                  type="number"
+                  value={editForm.minStockAlert}
+                  onChange={(e) => setEditForm({ ...editForm, minStockAlert: e.target.value })}
+                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditPart(null)}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-xs text-slate-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-cyan-500 px-5 py-2 text-xs font-bold text-slate-950 cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Stock Movement Modal */}
       {movePart && (

@@ -222,7 +222,8 @@ export function PosBillingTab({
       Number(p.stock_qty) > 0 &&
       (!partSearch.trim() ||
         p.name.toLowerCase().includes(partSearch.toLowerCase()) ||
-        p.code.toLowerCase().includes(partSearch.toLowerCase()))
+        p.code.toLowerCase().includes(partSearch.toLowerCase()) ||
+        (p.alt_codes || '').toLowerCase().includes(partSearch.toLowerCase()))
   );
 
   return (

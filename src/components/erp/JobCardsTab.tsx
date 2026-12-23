@@ -606,6 +606,7 @@ export function JobCardsTab({ role, onChanged, onOpenPosForJobCard }: JobCardsTa
                               (!partSearch.trim() ||
                                 p.name.toLowerCase().includes(partSearch.toLowerCase()) ||
                                 p.code.toLowerCase().includes(partSearch.toLowerCase()) ||
+                                (p.alt_codes || '').toLowerCase().includes(partSearch.toLowerCase()) ||
                                 (p.brand || '').toLowerCase().includes(partSearch.toLowerCase()))
                           )
                           .map((p) => (
