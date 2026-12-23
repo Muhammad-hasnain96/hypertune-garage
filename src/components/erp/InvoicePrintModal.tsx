@@ -59,7 +59,7 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
       size: ${isThermal ? '80mm auto' : 'A4'};
       margin: ${isThermal ? '3mm' : '12mm'};
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
       font-family: 'Segoe UI', Arial, sans-serif;
       color: #0f172a;
@@ -69,8 +69,25 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
       font-size: ${isThermal ? '11px' : '13px'};
     }
     .sheet {
+      position: relative;
+      overflow: hidden;
       width: ${isThermal ? '72mm' : '100%'};
       margin: 0 auto;
+    }
+    .invoice-watermark {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) rotate(-30deg);
+      white-space: nowrap;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: rgba(15, 23, 42, 0.07);
+      font-size: ${isThermal ? '24px' : '52px'};
+      pointer-events: none;
+      user-select: none;
+      z-index: 0;
     }
     .text-center { text-align: center; }
     .text-start { text-align: start; }
@@ -211,10 +228,18 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
             id="invoice-print-area"
             data-print-format={format}
             dir={lang === 'ur' ? 'rtl' : 'ltr'}
-            className={`mx-auto rounded-2xl bg-white p-6 text-slate-900 shadow-lg print:shadow-none ${
+            className={`relative mx-auto overflow-hidden rounded-2xl bg-white p-6 text-slate-900 shadow-lg print:shadow-none ${
               format === 'thermal' ? 'max-w-[300px] text-xs' : 'w-full text-sm'
             }`}
           >
+            {/* Background Watermark */}
+            <div
+              aria-hidden="true"
+              className="invoice-watermark pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-30 whitespace-nowrap font-black uppercase tracking-widest text-slate-900/[0.07]"
+              style={{ fontSize: format === 'thermal' ? '24px' : '50px' }}
+            >
+              ZEESHAN AUTOS
+            </div>
             {/* Header */}
             <div className="border-b-2 border-slate-900 pb-3 text-center">
               <div className="text-lg font-black tracking-wide text-slate-950">
