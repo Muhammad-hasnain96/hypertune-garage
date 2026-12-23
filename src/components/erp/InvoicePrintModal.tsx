@@ -78,16 +78,28 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
       position: absolute;
       left: 50%;
       top: 50%;
-      transform: translate(-50%, -50%) rotate(-30deg);
+      transform: translate(-50%, -50%) rotate(-24deg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
       white-space: nowrap;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      color: rgba(15, 23, 42, 0.07);
-      font-size: ${isThermal ? '24px' : '52px'};
+      color: rgba(15, 23, 42, 0.08);
       pointer-events: none;
       user-select: none;
       z-index: 0;
+    }
+    .invoice-watermark-svg {
+      width: ${isThermal ? '64px' : '130px'};
+      height: auto;
+    }
+    .invoice-watermark-text {
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      font-size: ${isThermal ? '20px' : '42px'};
+      line-height: 1;
     }
     .text-center { text-align: center; }
     .text-start { text-align: start; }
@@ -232,13 +244,34 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
               format === 'thermal' ? 'max-w-[300px] text-xs' : 'w-full text-sm'
             }`}
           >
-            {/* Background Watermark */}
+            {/* Background Car Logo + ZEESHAN AUTOS Watermark */}
             <div
               aria-hidden="true"
-              className="invoice-watermark pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-30 whitespace-nowrap font-black uppercase tracking-widest text-slate-900/[0.07]"
-              style={{ fontSize: format === 'thermal' ? '24px' : '50px' }}
+              className="invoice-watermark pointer-events-none select-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 -rotate-[24deg] flex-col items-center justify-center gap-1 whitespace-nowrap text-slate-900/[0.08]"
             >
-              ZEESHAN AUTOS
+              <svg
+                viewBox="0 0 120 52"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="invoice-watermark-svg"
+                style={{ width: format === 'thermal' ? '64px' : '130px', height: 'auto' }}
+              >
+                <path
+                  d="M14 34L22 18C24.5 13 29.5 10 35 10H76C82 10 87.5 13.2 90.5 18.5L97 29H105C108.5 29 111 31.5 111 35V38C111 39.6 109.6 41 108 41H101.5C100.3 45.1 96.5 48 92 48C87.5 48 83.7 45.1 82.5 41H38.5C37.3 45.1 33.5 48 29 48C24.5 48 20.7 45.1 19.5 41H13C11.3 41 10 39.7 10 38V36C10 34.9 10.9 34 12 34H14Z"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                />
+                <path d="M29 29L35 17H75L84 29H29Z" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
+                <circle cx="29" cy="39" r="6" fill="currentColor" />
+                <circle cx="92" cy="39" r="6" fill="currentColor" />
+              </svg>
+              <span
+                className="invoice-watermark-text font-black uppercase tracking-[0.16em]"
+                style={{ fontSize: format === 'thermal' ? '20px' : '42px', lineHeight: 1 }}
+              >
+                ZEESHAN AUTOS
+              </span>
             </div>
             {/* Header */}
             <div className="border-b-2 border-slate-900 pb-3 text-center">
