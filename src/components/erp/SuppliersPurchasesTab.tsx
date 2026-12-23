@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { History, Plus, Search, ShoppingBag, Trash2, Truck, Wallet } from 'lucide-react';
+import { Eye, History, Plus, Printer, Search, ShoppingBag, Trash2, Truck, Wallet, X } from 'lucide-react';
 import {
   PartItem,
   PriceHistoryItem,
@@ -43,6 +43,7 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
 
   // Purchase Bill builder
   const [pbSupplierId, setPbSupplierId] = useState('');
+  const [pbPartSearch, setPbPartSearch] = useState('');
   const [pbPartId, setPbPartId] = useState('');
   const [pbQty, setPbQty] = useState('1');
   const [pbWeight, setPbWeight] = useState('');
@@ -54,6 +55,25 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
 
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+
+  const [viewBill, setViewBill] = useState<{
+    bill: PurchaseBillItem;
+    items: { id: number; part_code: string; part_name: string; qty: number; weight_value: number; weight_unit: string; unit_cost: number; line_total: number }[];
+    supplier: SupplierItem | null;
+  } | null>(null);
+
+  const openPurchaseBill = async (billId: number) => {
+    try {
+      const data = await erpFetch<{
+        bill: PurchaseBillItem;
+        items: { id: number; part_code: string; part_name: string; qty: number; weight_value: number; weight_unit: string; unit_cost: number; line_total: number }[];
+        supplier: SupplierItem | null;
+      }>(`/api/purchases/${billId}`);
+      setViewBill(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load purchase bill.');
+    }
+  };
 
   const loadAll = async () => {
     try {
@@ -220,6 +240,17 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
           </select>
         </div>
 
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <input
+            type="text"
+            value={pbPartSearch}
+            onChange={(e) => setPbPartSearch(e.target.value)}
+            placeholder="Search part by name, SKU/code, or brand..."
+            className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+          />
+        </div>
+
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-7">
           <select
             value={pbPartId}
@@ -236,11 +267,21 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
             className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white sm:col-span-2"
           >
             <option value="">Select Part to Restock...</option>
-            {parts.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.code}] {p.name} (Stock: {p.stock_qty})
-              </option>
-            ))}
+            {parts
+              .filter((p) => {
+                const pq = pbPartSearch.trim().toLowerCase();
+                if (!pq) return true;
+                return (
+                  p.name.toLowerCase().includes(pq) ||
+                  p.code.toLowerCase().includes(pq) ||
+                  (p.brand || '').toLowerCase().includes(pq)
+                );
+              })
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  [{p.code}] {p.name} (Stock: {p.stock_qty})
+                </option>
+              ))}
           </select>
           <input
             type="number"
@@ -497,15 +538,25 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
           <div className="rounded-2xl border border-slate-800 bg-[#070b12] p-5 space-y-4">
             <h4 className="font-display text-sm font-bold text-white">Recent Purchase Bills ({bills.length})</h4>
             <div className="space-y-1.5 text-xs">
-              {bills.slice(0, 6).map((b) => (
-                <div key={b.id} className="flex justify-between rounded-xl bg-slate-900/60 px-3 py-2">
+              {bills.slice(0, 10).map((b) => (
+                <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-900/60 px-3 py-2">
                   <span>
                     <strong className="font-mono text-cyan-400">{b.bill_number}</strong> • {b.supplier_name}
                     {Number(b.total_weight_kg || 0) > 0 && (
                       <span className="ml-2 text-amber-400">({Number(b.total_weight_kg).toFixed(2)} kg)</span>
                     )}
                   </span>
-                  <span className="font-bold text-white">PKR {Number(b.total_amount).toLocaleString()}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-bold text-white">PKR {Number(b.total_amount).toLocaleString()}</span>
+                    <button
+                      type="button"
+                      onClick={() => openPurchaseBill(b.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/20 cursor-pointer"
+                    >
+                      <Eye className="h-3 w-3" />
+                      <span>View Bill</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -538,6 +589,81 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
           </div>
         </div>
       </div>
+
+      {/* Purchase Bill Detail Modal */}
+      {viewBill && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md"
+          onClick={() => setViewBill(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-800 bg-[#070b12] p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <span className="font-mono text-xs font-bold text-cyan-400">{viewBill.bill.bill_number}</span>
+                <h3 className="font-display text-lg font-bold text-white">{viewBill.bill.supplier_name}</h3>
+                <p className="text-[11px] text-slate-400">
+                  Date: {viewBill.bill.created_at} • By: {viewBill.bill.created_by}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print</span>
+                </button>
+                <button type="button" onClick={() => setViewBill(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2 text-xs">
+              {viewBill.items.map((it) => (
+                <div key={it.id} className="flex items-center justify-between rounded-xl bg-slate-900/70 px-3 py-2">
+                  <div>
+                    <span className="font-mono text-cyan-400">{it.part_code}</span> —{' '}
+                    <strong className="text-white">{it.part_name}</strong>
+                    <p className="text-[11px] text-slate-400">
+                      Qty: {it.qty} × PKR {Number(it.unit_cost).toLocaleString()}
+                      {Number(it.weight_value) > 0 ? ` • ${it.weight_value} ${it.weight_unit}` : ''}
+                    </p>
+                  </div>
+                  <strong className="text-white">PKR {Number(it.line_total).toLocaleString()}</strong>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 space-y-1 border-t border-slate-800 pt-3 text-xs">
+              {Number(viewBill.bill.total_weight_kg || 0) > 0 && (
+                <p className="flex justify-between text-amber-400 font-bold">
+                  <span>Total Weight:</span>
+                  <span>{Number(viewBill.bill.total_weight_kg).toFixed(2)} kg</span>
+                </p>
+              )}
+              <p className="flex justify-between text-sm font-extrabold text-cyan-400">
+                <span>Total Amount:</span>
+                <span>PKR {Number(viewBill.bill.total_amount).toLocaleString()}</span>
+              </p>
+              <p className="flex justify-between text-emerald-400">
+                <span>Paid Amount:</span>
+                <span>PKR {Number(viewBill.bill.paid_amount).toLocaleString()}</span>
+              </p>
+              {Number(viewBill.bill.due_amount) > 0 && (
+                <p className="flex justify-between font-bold text-rose-400">
+                  <span>Balance Payable:</span>
+                  <span>PKR {Number(viewBill.bill.due_amount).toLocaleString()}</span>
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

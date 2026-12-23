@@ -1505,6 +1505,15 @@ app.get('/api/purchases', requireAuth, async (_req, res) => {
   res.json(rows);
 });
 
+app.get('/api/purchases/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const bill = await queryOne('SELECT * FROM purchase_bills WHERE id = ?', [id]);
+  if (!bill) return res.status(404).json({ error: 'Purchase bill not found.' });
+  const items = await queryAll('SELECT * FROM purchase_items WHERE purchase_bill_id = ? ORDER BY id ASC', [id]);
+  const supplier = await queryOne('SELECT * FROM suppliers WHERE id = ?', [bill.supplier_id]);
+  return res.json({ bill, items, supplier });
+});
+
 app.post('/api/purchases', requireAuth, requireRole('owner', 'cashier'), async (req, res) => {
   const { supplierId, items = [], paidAmount = 0, notes = '' } = req.body || {};
   if (!supplierId || !Array.isArray(items) || items.length === 0) {
