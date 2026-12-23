@@ -469,7 +469,7 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
     return res.status(409).json({ error: `Part code ${cleanCode} already exists.` });
   }
 
-  const safeUnit = weightUnit === 'g' ? 'g' : 'kg';
+  const safeUnit = weightUnit === 'g' ? 'g' : weightUnit === 'L' ? 'L' : 'kg';
   const safePurchase = req.user.role === 'owner' ? Number(purchasePrice) || 0 : 0;
   const result = await execute(
     `INSERT INTO parts (
@@ -539,7 +539,7 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
       String(compatibleVehicle).trim(),
       String(rackLocation).trim(),
       Math.max(0, Number(weightValue) || 0),
-      weightUnit === 'g' ? 'g' : 'kg',
+      weightUnit === 'g' ? 'g' : weightUnit === 'L' ? 'L' : 'kg',
       nextPurchase,
       Number(retailPrice),
       Number(wholesalePrice),
@@ -662,7 +662,12 @@ app.post('/api/parts/import', requireAuth, requireRole('owner', 'cashier'), asyn
     const rackLocation = String(row.rack_location || row.Location || row.Rack || '').trim();
     const weightVal = Math.max(0, Number(row.weight_value || row.weight || row.Weight || 0) || 0);
     const rawUnit = String(row.weight_unit || row.unit || row.Unit || 'kg').trim().toLowerCase();
-    const weightUnit = rawUnit === 'g' || rawUnit === 'gram' || rawUnit === 'grams' ? 'g' : 'kg';
+    const weightUnit =
+      rawUnit === 'g' || rawUnit === 'gram' || rawUnit === 'grams'
+        ? 'g'
+        : rawUnit === 'l' || rawUnit === 'ltr' || rawUnit === 'litre' || rawUnit === 'litres' || rawUnit === 'liter' || rawUnit === 'liters'
+        ? 'L'
+        : 'kg';
     const purchasePrice =
       req.user.role === 'owner' ? Number(row.purchase_price || row.Purchase || 0) || 0 : 0;
     const retailPrice = Number(row.retail_price || row.Retail || row.Price || 0) || 0;
@@ -1516,8 +1521,10 @@ app.post('/api/purchases', requireAuth, requireRole('owner', 'cashier'), async (
     const qty = Math.max(1, Math.floor(Number(raw.qty) || 1));
     const unitCost = Math.max(0, Number(raw.unitCost) ?? Number(part.purchase_price));
     const weightVal = raw.weightValue !== undefined ? Math.max(0, Number(raw.weightValue) || 0) : Number(part.weight_value || 0);
-    const weightUnit = raw.weightUnit === 'g' ? 'g' : (raw.weightUnit === 'kg' ? 'kg' : (part.weight_unit === 'g' ? 'g' : 'kg'));
-    const weightKgTotal = (weightUnit === 'g' ? weightVal / 1000 : weightVal) * qty;
+    const rawWUnit = raw.weightUnit || part.weight_unit || 'kg';
+    const weightUnit = rawWUnit === 'g' ? 'g' : rawWUnit === 'L' ? 'L' : 'kg';
+    const weightKgTotal =
+      weightUnit === 'L' ? 0 : (weightUnit === 'g' ? weightVal / 1000 : weightVal) * qty;
 
     resolvedItems.push({
       part,

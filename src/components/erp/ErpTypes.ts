@@ -228,7 +228,7 @@ export interface PartItem {
   compatible_vehicle: string;
   rack_location: string;
   weight_value?: number;
-  weight_unit?: 'kg' | 'g';
+  weight_unit?: 'kg' | 'g' | 'L';
   purchase_price?: number;
   retail_price: number;
   wholesale_price: number;

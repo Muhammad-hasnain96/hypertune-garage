@@ -33,7 +33,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
     compatibleVehicle: '',
     rackLocation: '',
     weightValue: '',
-    weightUnit: 'kg' as 'kg' | 'g',
+    weightUnit: 'kg' as 'kg' | 'g' | 'L',
     purchasePrice: '',
     retailPrice: '',
     wholesalePrice: '',
@@ -335,7 +335,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
                 type="number"
                 step="any"
                 min={0}
-                placeholder="Weight"
+                placeholder="Weight / Litre"
                 value={form.weightValue}
                 onChange={(e) => setForm({ ...form, weightValue: e.target.value })}
                 className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
@@ -343,11 +343,12 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
               <select
                 aria-label="Weight Unit"
                 value={form.weightUnit}
-                onChange={(e) => setForm({ ...form, weightUnit: e.target.value as 'kg' | 'g' })}
+                onChange={(e) => setForm({ ...form, weightUnit: e.target.value as 'kg' | 'g' | 'L' })}
                 className="rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs font-bold text-cyan-400 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="kg">kg</option>
                 <option value="g">g</option>
+                <option value="L">L (Litre)</option>
               </select>
             </div>
             {role === 'owner' && (
@@ -454,7 +455,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
                 </span>
                 {Number(part.weight_value || 0) > 0 && (
                   <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
-                    Weight: {part.weight_value} {part.weight_unit || 'kg'}
+                    {part.weight_unit === 'L' ? 'Volume' : 'Weight'}: {part.weight_value} {part.weight_unit || 'kg'}
                   </span>
                 )}
                 <span>Retail: <strong className="text-white">PKR {Number(part.retail_price).toLocaleString()}</strong></span>

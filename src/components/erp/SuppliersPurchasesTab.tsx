@@ -21,7 +21,7 @@ interface PurchaseLine {
   name: string;
   qty: number;
   weightValue: number;
-  weightUnit: 'kg' | 'g';
+  weightUnit: 'kg' | 'g' | 'L';
   unitCost: number;
   newRetailPrice: number;
 }
@@ -46,7 +46,7 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
   const [pbPartId, setPbPartId] = useState('');
   const [pbQty, setPbQty] = useState('1');
   const [pbWeight, setPbWeight] = useState('');
-  const [pbWeightUnit, setPbWeightUnit] = useState<'kg' | 'g'>('kg');
+  const [pbWeightUnit, setPbWeightUnit] = useState<'kg' | 'g' | 'L'>('kg');
   const [pbCost, setPbCost] = useState('');
   const [pbRetail, setPbRetail] = useState('');
   const [pbLines, setPbLines] = useState<PurchaseLine[]>([]);
@@ -153,7 +153,8 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
 
   const pbTotal = pbLines.reduce((s, l) => s + l.qty * l.unitCost, 0);
   const pbTotalWeightKg = pbLines.reduce(
-    (s, l) => s + (l.weightUnit === 'g' ? l.weightValue / 1000 : l.weightValue) * l.qty,
+    (s, l) =>
+      s + (l.weightUnit === 'L' ? 0 : l.weightUnit === 'g' ? l.weightValue / 1000 : l.weightValue) * l.qty,
     0
   );
 
@@ -229,7 +230,7 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
                 setPbCost(String(p.purchase_price ?? 0));
                 setPbRetail(String(p.retail_price));
                 setPbWeight(p.weight_value ? String(p.weight_value) : '');
-                setPbWeightUnit(p.weight_unit === 'g' ? 'g' : 'kg');
+                setPbWeightUnit(p.weight_unit === 'g' ? 'g' : p.weight_unit === 'L' ? 'L' : 'kg');
               }
             }}
             className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white sm:col-span-2"
@@ -262,11 +263,12 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
             <select
               aria-label="Item Weight Unit"
               value={pbWeightUnit}
-              onChange={(e) => setPbWeightUnit(e.target.value as 'kg' | 'g')}
+              onChange={(e) => setPbWeightUnit(e.target.value as 'kg' | 'g' | 'L')}
               className="rounded-xl border border-slate-800 bg-slate-900 px-2 py-2 text-xs font-bold text-cyan-400"
             >
               <option value="kg">kg</option>
               <option value="g">g</option>
+              <option value="L">L</option>
             </select>
           </div>
           <input
