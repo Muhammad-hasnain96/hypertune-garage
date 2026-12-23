@@ -1137,7 +1137,7 @@ app.get('/api/invoices/:id', requireAuth, async (req, res) => {
   let vehicleInfo = null;
   if (invoice.job_card_id) {
     vehicleInfo = await queryOne(
-      `SELECT jc.job_number, v.plate_number, v.brand, v.model, v.year
+      `SELECT jc.job_number, v.plate_number, v.brand, v.model, v.year, v.mileage
        FROM job_cards jc LEFT JOIN vehicles v ON v.id = jc.vehicle_id
        WHERE jc.id = ?`,
       [invoice.job_card_id]

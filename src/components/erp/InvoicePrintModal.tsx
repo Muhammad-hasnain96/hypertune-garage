@@ -8,6 +8,67 @@ interface InvoicePrintModalProps {
   onClose: () => void;
 }
 
+interface VehicleMeta {
+  job_number: string;
+  plate_number: string;
+  brand: string;
+  model: string;
+  year: string;
+  mileage?: number;
+}
+
+function BrandLogosStrip({ compact = false }: { compact?: boolean }) {
+  const iconH = compact ? 18 : 26;
+  return (
+    <div className="brand-logos-strip" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: compact ? '8px' : '14px' }}>
+      {/* 1. Lamborghini */}
+      <svg height={iconH} viewBox="0 0 40 44" fill="none" aria-label="Lamborghini">
+        <path d="M5 6L20 2L35 6L33 27L20 42L7 27L5 6Z" fill="#0f172a" stroke="#ca8a04" strokeWidth="2.2" />
+        <text x="20" y="13" textAnchor="middle" fill="#facc15" fontSize="4.2" fontWeight="800" fontFamily="Arial">LAMBORGHINI</text>
+        <path d="M13 28C15 22 19 19 24 20L28 17L26 22C28 24 27 29 22 31L18 28L13 28Z" fill="#facc15" />
+      </svg>
+
+      {/* 2. Porsche */}
+      <svg height={iconH} viewBox="0 0 40 44" fill="none" aria-label="Porsche">
+        <path d="M5 6L20 2L35 6L33 27L20 42L7 27L5 6Z" fill="#fef08a" stroke="#0f172a" strokeWidth="2.2" />
+        <text x="20" y="11" textAnchor="middle" fill="#0f172a" fontSize="4.8" fontWeight="900" fontFamily="Arial">PORSCHE</text>
+        <rect x="9" y="14" width="10" height="10" fill="#dc2626" />
+        <rect x="21" y="24" width="10" height="10" fill="#dc2626" />
+        <circle cx="20" cy="24" r="4" fill="#0f172a" />
+      </svg>
+
+      {/* 3. Audi */}
+      <svg height={iconH} viewBox="0 0 76 28" fill="none" aria-label="Audi">
+        <circle cx="14" cy="14" r="10" stroke="#0f172a" strokeWidth="2.6" />
+        <circle cx="29" cy="14" r="10" stroke="#0f172a" strokeWidth="2.6" />
+        <circle cx="44" cy="14" r="10" stroke="#0f172a" strokeWidth="2.6" />
+        <circle cx="59" cy="14" r="10" stroke="#0f172a" strokeWidth="2.6" />
+      </svg>
+
+      {/* 4. Tesla */}
+      <svg height={iconH} viewBox="0 0 40 44" fill="none" aria-label="Tesla">
+        <path d="M4 6C14 2 26 2 36 6L33 28L20 42L7 28L4 6Z" fill="#e2e8f0" stroke="#0f172a" strokeWidth="2" />
+        <text x="20" y="13" textAnchor="middle" fill="#0f172a" fontSize="5" fontWeight="800" fontFamily="Arial">TESLA</text>
+        <path d="M10 17C16 15 24 15 30 17L28 19C24 18 22 18 21.5 18V34H18.5V18C18 18 16 18 12 19L10 17Z" fill="#0f172a" />
+      </svg>
+
+      {/* 5. Bentley */}
+      <svg height={iconH} viewBox="0 0 84 32" fill="none" aria-label="Bentley">
+        <path d="M4 8L28 13L25 22L8 16L4 8Z" fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.8" />
+        <path d="M80 8L56 13L59 22L76 16L80 8Z" fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.8" />
+        <circle cx="42" cy="16" r="11" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
+        <text x="42" y="21" textAnchor="middle" fill="#ffffff" fontSize="14" fontWeight="900" fontFamily="Georgia, serif">B</text>
+      </svg>
+
+      {/* 6. Mercedes-Benz */}
+      <svg height={iconH} viewBox="0 0 36 36" fill="none" aria-label="Mercedes-Benz">
+        <circle cx="18" cy="18" r="15" stroke="#0f172a" strokeWidth="2.6" />
+        <path d="M18 3V18M18 18L5.5 25.5M18 18L30.5 25.5" stroke="#0f172a" strokeWidth="2.6" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+}
+
 export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps) {
   const [lang, setLang] = useState<'en' | 'ur'>('en');
   const [format, setFormat] = useState<'a4' | 'thermal'>('a4');
@@ -15,7 +76,7 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
     invoice: InvoiceRecord;
     items: InvoiceLineItem[];
     creditNotes: CreditNoteItem[];
-    vehicleInfo: { job_number: string; plate_number: string; brand: string; model: string; year: string } | null;
+    vehicleInfo: VehicleMeta | null;
   } | null>(null);
 
   useEffect(() => {
@@ -23,7 +84,7 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
       invoice: InvoiceRecord;
       items: InvoiceLineItem[];
       creditNotes: CreditNoteItem[];
-      vehicleInfo: { job_number: string; plate_number: string; brand: string; model: string; year: string } | null;
+      vehicleInfo: VehicleMeta | null;
     }>(`/api/invoices/${invoiceId}`).then(setData);
   }, [invoiceId]);
 
@@ -43,7 +104,6 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
     const doc = iframe.contentWindow?.document;
     if (!doc) {
       document.body.removeChild(iframe);
-      window.print();
       return;
     }
 
@@ -57,7 +117,7 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
   <style>
     @page {
       size: ${isThermal ? '80mm auto' : 'A4'};
-      margin: ${isThermal ? '3mm' : '12mm'};
+      margin: ${isThermal ? '3mm' : '10mm'};
     }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
@@ -66,7 +126,7 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
       margin: 0;
       padding: 0;
       background: #ffffff;
-      font-size: ${isThermal ? '11px' : '13px'};
+      font-size: ${isThermal ? '11px' : '12.5px'};
     }
     .sheet {
       position: relative;
@@ -77,57 +137,69 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
     .invoice-watermark {
       position: absolute;
       left: 50%;
-      top: 50%;
+      top: 52%;
       transform: translate(-50%, -50%) rotate(-24deg);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
       white-space: nowrap;
-      color: rgba(15, 23, 42, 0.08);
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: rgba(14, 116, 144, 0.06);
+      font-size: ${isThermal ? '22px' : '46px'};
       pointer-events: none;
       user-select: none;
       z-index: 0;
     }
-    .invoice-watermark-svg {
-      width: ${isThermal ? '64px' : '130px'};
-      height: auto;
+    .teal-banner {
+      background: linear-gradient(135deg, #0e7490 0%, #0891b2 100%);
+      color: #ffffff;
+      padding: ${isThermal ? '10px' : '18px 22px 26px 22px'};
+      clip-path: ${isThermal ? 'none' : 'polygon(0 0, 100% 0, 100% 62%, 0 100%)'};
     }
-    .invoice-watermark-text {
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: 0.16em;
-      font-size: ${isThermal ? '20px' : '42px'};
-      line-height: 1;
+    .teal-label { color: #0e7490; font-weight: 700; }
+    .meta-grid {
+      display: ${isThermal ? 'block' : 'grid'};
+      grid-template-columns: 1.1fr 1fr 1.1fr;
+      gap: 12px;
+      margin-top: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #cbd5e1;
+      font-size: ${isThermal ? '10.5px' : '11.5px'};
     }
-    .text-center { text-align: center; }
-    .text-start { text-align: start; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: ${isThermal ? '10.5px' : '12px'}; }
+    th { border-bottom: 1.5px solid #94a3b8; padding: 6px 4px; text-align: start; color: #334155; font-weight: 700; }
+    td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; }
+    .section-row td { color: #0e7490; font-weight: 800; font-size: 11px; text-transform: uppercase; padding-top: 10px; border-bottom: 1px solid #cbd5e1; }
+    .subtotal-row td { color: #0e7490; font-weight: 700; text-align: end; border-bottom: none; padding-top: 6px; }
+    .bottom-grid {
+      display: ${isThermal ? 'block' : 'grid'};
+      grid-template-columns: 1.25fr 0.9fr;
+      gap: 18px;
+      margin-top: 16px;
+    }
+    .balance-bar {
+      background: #0e7490;
+      color: #ffffff;
+      padding: 7px 10px;
+      font-weight: 800;
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+    }
+    .flex-between { display: flex; justify-content: space-between; padding: 3px 0; }
     .text-end { text-align: end; }
-    .font-black { font-weight: 900; }
-    .font-bold { font-weight: 700; }
-    .font-semibold { font-weight: 600; }
-    .font-mono { font-family: Consolas, monospace; }
-    .uppercase { text-transform: uppercase; }
-    .flex { display: flex; }
-    .justify-between { justify-content: space-between; }
-    .border-b-2 { border-bottom: 2px solid #0f172a; }
-    .border-t-2 { border-top: 2px solid #0f172a; }
-    .border-b { border-bottom: 1px solid #cbd5e1; }
-    .border-t { border-top: 1px solid #cbd5e1; }
-    .border-dashed { border-style: dashed; }
-    .pb-3 { padding-bottom: 10px; }
-    .pt-2 { padding-top: 8px; }
-    .pt-2\\.5 { padding-top: 10px; }
-    .mt-2 { margin-top: 6px; }
-    .mt-3 { margin-top: 10px; }
-    .mt-4 { margin-top: 14px; }
-    .py-1\\.5 { padding-top: 6px; padding-bottom: 6px; }
-    .pe-2 { padding-inline-end: 8px; }
-    .space-y-1 > * + * { margin-top: 4px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border-bottom: 1px solid #e2e8f0; }
-    .badge { display: inline-block; background: #0f172a; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; margin-top: 6px; }
+    .text-center { text-align: center; }
+    .logos-box {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid #cbd5e1;
+      text-align: center;
+    }
+    .footer-note {
+      margin-top: 10px;
+      font-size: 10px;
+      color: #64748b;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -148,55 +220,76 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
   const labels =
     lang === 'ur'
       ? {
-          title: 'ہائپر ٹیون گیراج — رسید / انوائس',
-          invNo: 'بل نمبر:',
+          docTitle: 'رسید / انوائس',
           date: 'تاریخ:',
-          customer: 'گاہک:',
+          invNo: 'بل نمبر:',
+          jobNo: 'جاب کارڈ:',
+          payment: 'ادائیگی:',
+          reg: 'نمبر پلیٹ:',
           vehicle: 'گاڑی:',
-          payment: 'ادائیگی کا طریقہ:',
+          mileage: 'مائلج:',
+          advisor: 'ایڈوائزر:',
           item: 'تفصیل',
           qty: 'تعداد',
           rate: 'ریٹ',
           total: 'کل رقم',
-          subtotal: 'کل:',
+          partsSec: 'اسپیئر پارٹس',
+          partsTot: 'پارٹس کل:',
+          laborSec: 'مزدوری / لیبر',
+          laborTot: 'مزدوری کل:',
+          notesTitle: 'انوائس نوٹس',
+          subtotal: 'کل رقم:',
           discount: 'ڈسکاؤنٹ:',
           tax: 'ٹیکس:',
           grandTotal: 'مجموعی بل:',
           paid: 'وصول شدہ:',
-          due: 'بقایا (ادھار):',
-          thanks: 'تشریف آوری کا شکریہ! — ہائپر ٹیون گیراج اسلام آباد',
+          due: 'بقایا رقم:',
+          thanks: 'تشریف آوری کا شکریہ! — ذیشان آٹوز / ہائپر ٹیون گیراج',
         }
       : {
-          title: 'HYPERTUNE GARAGE — INVOICE',
-          invNo: 'Invoice #:',
+          docTitle: 'Invoice',
           date: 'Date:',
-          customer: 'Customer:',
-          vehicle: 'Vehicle:',
+          invNo: 'Invoice #:',
+          jobNo: 'Job #:',
           payment: 'Payment:',
+          reg: 'Registration:',
+          vehicle: 'Make/Model:',
+          mileage: 'Odometer:',
+          advisor: 'Service Advisor:',
           item: 'Description',
           qty: 'Qty',
-          rate: 'Rate',
+          rate: 'Unit Price',
           total: 'Total',
-          subtotal: 'Subtotal:',
-          discount: 'Discount:',
-          tax: 'Tax:',
-          grandTotal: 'Grand Total:',
-          paid: 'Paid:',
-          due: 'Balance Due (Udhaar):',
-          thanks: 'Thank you for choosing HyperTune Garage Islamabad!',
+          partsSec: 'PARTS',
+          partsTot: 'PARTS TOTAL',
+          laborSec: 'LABOUR',
+          laborTot: 'LABOUR TOTAL',
+          notesTitle: 'INVOICE NOTES',
+          subtotal: 'Subtotal',
+          discount: 'Discount',
+          tax: 'Tax',
+          grandTotal: 'Total',
+          paid: 'Paid',
+          due: 'Balance Due',
+          thanks: 'Thank you for choosing Zeeshan Autos • HyperTune Garage Islamabad',
         };
+
+  const partItems = data?.items.filter((i) => i.item_type === 'part') || [];
+  const laborItems = data?.items.filter((i) => i.item_type === 'labor') || [];
+  const partsTotal = partItems.reduce((s, i) => s + Number(i.line_total), 0);
+  const laborTotal = laborItems.reduce((s, i) => s + Number(i.line_total), 0);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md print:static print:bg-white print:p-0"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-800 bg-[#070b12] p-5 sm:p-6 print:max-h-none print:border-0 print:bg-white print:p-0"
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-800 bg-[#070b12] p-4 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Controls (hidden when printing) */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4 print:hidden">
+        {/* Modal Toolbar */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -240,154 +333,237 @@ export function InvoicePrintModal({ invoiceId, onClose }: InvoicePrintModalProps
             id="invoice-print-area"
             data-print-format={format}
             dir={lang === 'ur' ? 'rtl' : 'ltr'}
-            className={`relative mx-auto overflow-hidden rounded-2xl bg-white p-6 text-slate-900 shadow-lg print:shadow-none ${
+            className={`relative mx-auto overflow-hidden rounded-2xl bg-white p-5 sm:p-7 text-slate-900 shadow-lg ${
               format === 'thermal' ? 'max-w-[300px] text-xs' : 'w-full text-sm'
             }`}
           >
-            {/* Background Car Logo + ZEESHAN AUTOS Watermark */}
+            {/* Subtle Background Watermark */}
             <div
               aria-hidden="true"
-              className="invoice-watermark pointer-events-none select-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 -rotate-[24deg] flex-col items-center justify-center gap-1 whitespace-nowrap text-slate-900/[0.08]"
+              className="invoice-watermark pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-[24deg] whitespace-nowrap font-black uppercase tracking-[0.16em] text-cyan-800/[0.06]"
+              style={{ fontSize: format === 'thermal' ? '22px' : '46px' }}
             >
-              <svg
-                viewBox="0 0 120 52"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="invoice-watermark-svg"
-                style={{ width: format === 'thermal' ? '64px' : '130px', height: 'auto' }}
-              >
-                <path
-                  d="M14 34L22 18C24.5 13 29.5 10 35 10H76C82 10 87.5 13.2 90.5 18.5L97 29H105C108.5 29 111 31.5 111 35V38C111 39.6 109.6 41 108 41H101.5C100.3 45.1 96.5 48 92 48C87.5 48 83.7 45.1 82.5 41H38.5C37.3 45.1 33.5 48 29 48C24.5 48 20.7 45.1 19.5 41H13C11.3 41 10 39.7 10 38V36C10 34.9 10.9 34 12 34H14Z"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                  strokeLinejoin="round"
-                />
-                <path d="M29 29L35 17H75L84 29H29Z" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
-                <circle cx="29" cy="39" r="6" fill="currentColor" />
-                <circle cx="92" cy="39" r="6" fill="currentColor" />
-              </svg>
-              <span
-                className="invoice-watermark-text font-black uppercase tracking-[0.16em]"
-                style={{ fontSize: format === 'thermal' ? '20px' : '42px', lineHeight: 1 }}
-              >
-                ZEESHAN AUTOS
-              </span>
+              ZEESHAN AUTOS
             </div>
-            {/* Header */}
-            <div className="border-b-2 border-slate-900 pb-3 text-center">
-              <div className="text-lg font-black tracking-wide text-slate-950">
-                HT • {SITE_INFO.brandName} GARAGE
+
+            {/* Top Angled Teal Banner (matching Reference Format) */}
+            <div
+              className="teal-banner relative z-10 rounded-t-lg bg-gradient-to-r from-cyan-700 to-cyan-600 text-white"
+              style={{
+                padding: format === 'thermal' ? '10px' : '16px 20px 24px 20px',
+                clipPath: format === 'thermal' ? 'none' : 'polygon(0 0, 100% 0, 100% 62%, 0 100%)',
+              }}
+            >
+              <div className="text-base font-black tracking-wide sm:text-lg">
+                ZEESHAN AUTOS • {SITE_INFO.brandName} GARAGE
               </div>
-              <div className="text-[11px] font-semibold text-slate-700">
-                {SITE_INFO.islamabadAddress}
-              </div>
-              <div className="text-[11px] text-slate-600">
-                {SITE_INFO.phoneDisplay} • {SITE_INFO.domain}
-              </div>
-              <div className="mt-2 inline-block rounded bg-slate-900 px-3 py-0.5 text-[11px] font-bold text-white">
-                {labels.title}
+              <div className="mt-0.5 text-[11px] text-cyan-50">{SITE_INFO.islamabadAddress}</div>
+              <div className="text-[11px] text-cyan-50">
+                Phone: {SITE_INFO.phoneDisplay} • {SITE_INFO.domain}
               </div>
             </div>
 
-            {/* Meta */}
-            <div className="mt-3 space-y-1 border-b border-slate-300 pb-3 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-600">{labels.invNo}</span>
-                <span className="font-mono font-bold">{data.invoice.invoice_number}</span>
+            {/* Right-Aligned Document Title */}
+            <div className="relative z-10 mt-1 text-end text-lg font-bold text-slate-800">
+              {labels.docTitle}
+            </div>
+
+            {/* 3-Column Info Grid */}
+            <div
+              className={`meta-grid relative z-10 mt-2 border-b border-slate-300 pb-3 text-xs ${
+                format === 'thermal' ? 'space-y-2' : 'grid grid-cols-3 gap-3'
+              }`}
+            >
+              {/* Col 1: Customer */}
+              <div>
+                <p className="font-bold text-slate-900">{data.invoice.customer_name}</p>
+                {data.invoice.customer_phone && (
+                  <p className="text-slate-600">{data.invoice.customer_phone}</p>
+                )}
+                <p className="text-[11px] uppercase text-slate-500">
+                  {data.invoice.customer_type === 'shopkeeper' ? 'Shopkeeper (Wholesale)' : data.invoice.customer_type}
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">{labels.date}</span>
-                <span>{data.invoice.created_at}</span>
+
+              {/* Col 2: Invoice Meta */}
+              <div className="space-y-0.5">
+                <p>
+                  <span className="text-slate-500">{labels.date}</span>{' '}
+                  <strong className="text-slate-800">{data.invoice.created_at.slice(0, 10)}</strong>
+                </p>
+                <p>
+                  <span className="text-slate-500">{labels.invNo}</span>{' '}
+                  <strong className="font-mono text-slate-900">{data.invoice.invoice_number}</strong>
+                </p>
+                {data.vehicleInfo?.job_number && (
+                  <p>
+                    <span className="text-slate-500">{labels.jobNo}</span>{' '}
+                    <strong className="font-mono text-slate-800">{data.vehicleInfo.job_number}</strong>
+                  </p>
+                )}
+                <p>
+                  <span className="text-slate-500">{labels.payment}</span>{' '}
+                  <strong className="uppercase text-slate-800">{data.invoice.payment_method}</strong>
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-600">{labels.customer}</span>
-                <span className="font-bold">
-                  {data.invoice.customer_name} {data.invoice.customer_phone ? `(${data.invoice.customer_phone})` : ''}
-                </span>
-              </div>
-              {data.vehicleInfo && (
-                <div className="flex justify-between">
-                  <span className="text-slate-600">{labels.vehicle}</span>
-                  <span className="font-semibold">
-                    {data.vehicleInfo.plate_number} — {data.vehicleInfo.brand} {data.vehicleInfo.model} ({data.vehicleInfo.job_number})
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-slate-600">{labels.payment}</span>
-                <span className="uppercase font-semibold">{data.invoice.payment_method}</span>
+
+              {/* Col 3: Vehicle Details */}
+              <div className="space-y-0.5">
+                {data.vehicleInfo ? (
+                  <>
+                    <p>
+                      <span className="teal-label font-semibold text-cyan-700">{labels.reg}</span>{' '}
+                      <strong className="font-mono">{data.vehicleInfo.plate_number}</strong>
+                    </p>
+                    <p>
+                      <span className="teal-label font-semibold text-cyan-700">{labels.vehicle}</span>{' '}
+                      <span>{data.vehicleInfo.brand} {data.vehicleInfo.model} {data.vehicleInfo.year}</span>
+                    </p>
+                    <p>
+                      <span className="teal-label font-semibold text-cyan-700">{labels.mileage}</span>{' '}
+                      <span>{Number(data.vehicleInfo.mileage || 0).toLocaleString()} km</span>
+                    </p>
+                  </>
+                ) : (
+                  <p>
+                    <span className="teal-label font-semibold text-cyan-700">{labels.advisor}</span>{' '}
+                    <span>{data.invoice.created_by}</span>
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Items Table */}
-            <table className="mt-3 w-full border-collapse text-xs">
+            {/* Grouped Line Items Table (PARTS + LABOUR) */}
+            <table className="relative z-10 mt-3 w-full border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-400 text-slate-700">
+                <tr className="border-b-2 border-slate-400 text-slate-700">
                   <th className="py-1.5 text-start">{labels.item}</th>
                   <th className="py-1.5 text-center">{labels.qty}</th>
                   <th className="py-1.5 text-end">{labels.rate}</th>
                   <th className="py-1.5 text-end">{labels.total}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
-                {data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-1.5 pe-2">{item.description}</td>
-                    <td className="py-1.5 text-center">{item.qty}</td>
-                    <td className="py-1.5 text-end">{Number(item.unit_price).toLocaleString()}</td>
-                    <td className="py-1.5 text-end font-semibold">{Number(item.line_total).toLocaleString()}</td>
-                  </tr>
-                ))}
+              <tbody>
+                {partItems.length > 0 && (
+                  <>
+                    <tr className="section-row">
+                      <td colSpan={4} className="pt-2.5 pb-1 text-[11px] font-extrabold uppercase text-cyan-700 border-b border-slate-300">
+                        {labels.partsSec}
+                      </td>
+                    </tr>
+                    {partItems.map((item) => (
+                      <tr key={item.id} className="border-b border-slate-200">
+                        <td className="py-1.5 pe-2">{item.description}</td>
+                        <td className="py-1.5 text-center">{item.qty}</td>
+                        <td className="py-1.5 text-end">PKR {Number(item.unit_price).toLocaleString()}</td>
+                        <td className="py-1.5 text-end font-semibold">PKR {Number(item.line_total).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                    <tr className="subtotal-row">
+                      <td colSpan={3} className="pt-1.5 text-end text-[11px] font-bold text-cyan-700">
+                        {labels.partsTot}
+                      </td>
+                      <td className="pt-1.5 text-end text-[11px] font-bold text-cyan-700">
+                        PKR {partsTotal.toLocaleString()}
+                      </td>
+                    </tr>
+                  </>
+                )}
+
+                {laborItems.length > 0 && (
+                  <>
+                    <tr className="section-row">
+                      <td colSpan={4} className="pt-2.5 pb-1 text-[11px] font-extrabold uppercase text-cyan-700 border-b border-slate-300">
+                        {labels.laborSec}
+                      </td>
+                    </tr>
+                    {laborItems.map((item) => (
+                      <tr key={item.id} className="border-b border-slate-200">
+                        <td className="py-1.5 pe-2">{item.description}</td>
+                        <td className="py-1.5 text-center">{item.qty}</td>
+                        <td className="py-1.5 text-end">PKR {Number(item.unit_price).toLocaleString()}</td>
+                        <td className="py-1.5 text-end font-semibold">PKR {Number(item.line_total).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                    <tr className="subtotal-row">
+                      <td colSpan={3} className="pt-1.5 text-end text-[11px] font-bold text-cyan-700">
+                        {labels.laborTot}
+                      </td>
+                      <td className="pt-1.5 text-end text-[11px] font-bold text-cyan-700">
+                        PKR {laborTotal.toLocaleString()}
+                      </td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
 
-            {/* Totals */}
-            <div className="mt-3 space-y-1 border-t-2 border-slate-900 pt-2.5 text-xs">
-              <div className="flex justify-between">
-                <span>{labels.subtotal}</span>
-                <span>PKR {Number(data.invoice.subtotal).toLocaleString()}</span>
+            {/* Bottom 2-Column Split: Notes + Totals with Teal Balance Due Bar */}
+            <div
+              className={`bottom-grid relative z-10 mt-4 ${
+                format === 'thermal' ? 'space-y-3' : 'grid grid-cols-12 gap-5'
+              }`}
+            >
+              <div className={format === 'thermal' ? '' : 'col-span-7'}>
+                <p className="text-[11px] font-extrabold uppercase text-cyan-700">
+                  {labels.notesTitle}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {data.invoice.notes || 'All genuine OEM parts & workshop workmanship verified.'}
+                </p>
+
+                {data.creditNotes.length > 0 && (
+                  <div className="mt-2 rounded border border-rose-200 bg-rose-50 p-2 text-[11px] text-rose-700">
+                    <strong>Returns / Credit Notes:</strong>
+                    {data.creditNotes.map((cn) => (
+                      <div key={cn.id}>
+                        {cn.credit_note_number}: {cn.qty}x {cn.part_name} (-PKR {Number(cn.refund_amount).toLocaleString()})
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-3 text-xs font-semibold text-slate-700">{labels.thanks}</p>
               </div>
-              {Number(data.invoice.discount_amount) > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>{labels.discount}</span>
-                  <span>- PKR {Number(data.invoice.discount_amount).toLocaleString()}</span>
+
+              <div className={`text-xs space-y-1 ${format === 'thermal' ? '' : 'col-span-5'}`}>
+                <div className="flex-between flex justify-between">
+                  <span className="text-slate-600">{labels.subtotal}</span>
+                  <span className="font-semibold">PKR {Number(data.invoice.subtotal).toLocaleString()}</span>
                 </div>
-              )}
-              {Number(data.invoice.tax_amount) > 0 && (
-                <div className="flex justify-between">
-                  <span>{labels.tax}</span>
-                  <span>+ PKR {Number(data.invoice.tax_amount).toLocaleString()}</span>
+                {Number(data.invoice.discount_amount) > 0 && (
+                  <div className="flex-between flex justify-between text-emerald-700">
+                    <span>{labels.discount}</span>
+                    <span>- PKR {Number(data.invoice.discount_amount).toLocaleString()}</span>
+                  </div>
+                )}
+                {Number(data.invoice.tax_amount) > 0 && (
+                  <div className="flex-between flex justify-between">
+                    <span>{labels.tax}</span>
+                    <span>+ PKR {Number(data.invoice.tax_amount).toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="flex-between flex justify-between border-t border-slate-300 pt-1 font-bold">
+                  <span>{labels.grandTotal}</span>
+                  <span>PKR {Number(data.invoice.grand_total).toLocaleString()}</span>
                 </div>
-              )}
-              <div className="flex justify-between text-sm font-black">
-                <span>{labels.grandTotal}</span>
-                <span>PKR {Number(data.invoice.grand_total).toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>{labels.paid}</span>
-                <span>PKR {Number(data.invoice.paid_amount).toLocaleString()}</span>
-              </div>
-              {Number(data.invoice.due_amount) > 0 && (
-                <div className="flex justify-between font-bold text-rose-700">
+                <div className="flex-between flex justify-between text-slate-700">
+                  <span>{labels.paid}</span>
+                  <span>PKR {Number(data.invoice.paid_amount).toLocaleString()}</span>
+                </div>
+                <div className="balance-bar flex justify-between rounded bg-cyan-700 px-2.5 py-1.5 font-extrabold text-white">
                   <span>{labels.due}</span>
                   <span>PKR {Number(data.invoice.due_amount).toLocaleString()}</span>
                 </div>
-              )}
+              </div>
             </div>
 
-            {data.creditNotes.length > 0 && (
-              <div className="mt-3 border-t border-dashed border-slate-400 pt-2 text-[11px] text-rose-700">
-                <strong>Returns / Credit Notes:</strong>
-                {data.creditNotes.map((cn) => (
-                  <div key={cn.id}>
-                    {cn.credit_note_number}: {cn.qty}x {cn.part_name} (-PKR {Number(cn.refund_amount).toLocaleString()})
-                  </div>
-                ))}
+            {/* 6 Unmarked Brand Logos Strip (Lamborghini, Porsche, Audi, Tesla, Bentley, Mercedes-Benz) */}
+            <div className="logos-box relative z-10 mt-4 border-t border-slate-300 pt-3 text-center">
+              <BrandLogosStrip compact={format === 'thermal'} />
+              <div className="footer-note mt-2 text-[10px] text-slate-500">
+                {SITE_INFO.islamabadAddress} • {SITE_INFO.phoneDisplay}
               </div>
-            )}
-
-            <div className="mt-4 border-t border-slate-300 pt-2 text-center text-[11px] font-semibold text-slate-600">
-              {labels.thanks}
             </div>
           </div>
         )}
