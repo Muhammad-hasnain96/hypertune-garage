@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, History, Plus, Printer, Search, ShoppingBag, Trash2, Truck, Wallet, X } from 'lucide-react';
+import { PartCombobox } from './PartCombobox';
 import {
   PartItem,
   PriceHistoryItem,
@@ -43,7 +44,6 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
 
   // Purchase Bill builder
   const [pbSupplierId, setPbSupplierId] = useState('');
-  const [pbPartSearch, setPbPartSearch] = useState('');
   const [pbPartId, setPbPartId] = useState('');
   const [pbQty, setPbQty] = useState('1');
   const [pbWeight, setPbWeight] = useState('');
@@ -240,50 +240,24 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
           </select>
         </div>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          <input
-            type="text"
-            value={pbPartSearch}
-            onChange={(e) => setPbPartSearch(e.target.value)}
-            placeholder="Search part by name, SKU/code, or brand..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-          />
-        </div>
-
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-7">
-          <select
-            value={pbPartId}
-            onChange={(e) => {
-              setPbPartId(e.target.value);
-              const p = parts.find((x) => String(x.id) === e.target.value);
-              if (p) {
-                setPbCost(String(p.purchase_price ?? 0));
-                setPbRetail(String(p.retail_price));
-                setPbWeight(p.weight_value ? String(p.weight_value) : '');
-                setPbWeightUnit(p.weight_unit === 'g' ? 'g' : p.weight_unit === 'L' ? 'L' : 'kg');
-              }
-            }}
-            className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white sm:col-span-2"
-          >
-            <option value="">Select Part to Restock...</option>
-            {parts
-              .filter((p) => {
-                const pq = pbPartSearch.trim().toLowerCase();
-                if (!pq) return true;
-                return (
-                  p.name.toLowerCase().includes(pq) ||
-                  p.code.toLowerCase().includes(pq) ||
-                  (p.alt_codes || '').toLowerCase().includes(pq) ||
-                  (p.brand || '').toLowerCase().includes(pq)
-                );
-              })
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.code}] {p.name} (Stock: {p.stock_qty})
-                </option>
-              ))}
-          </select>
+          <div className="sm:col-span-2">
+            <PartCombobox
+              parts={parts}
+              value={pbPartId}
+              placeholder="Select Part to Restock..."
+              onChange={(val) => {
+                setPbPartId(val);
+                const p = parts.find((x) => String(x.id) === val);
+                if (p) {
+                  setPbCost(String(p.purchase_price ?? 0));
+                  setPbRetail(String(p.retail_price));
+                  setPbWeight(p.weight_value ? String(p.weight_value) : '');
+                  setPbWeightUnit(p.weight_unit === 'g' ? 'g' : p.weight_unit === 'L' ? 'L' : 'kg');
+                }
+              }}
+            />
+          </div>
           <input
             type="number"
             min={1}

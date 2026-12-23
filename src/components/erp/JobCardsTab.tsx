@@ -21,6 +21,7 @@ import {
   VehicleItem,
   erpFetch,
 } from './ErpTypes';
+import { PartCombobox } from './PartCombobox';
 import { getWhatsAppUrl } from '../../data/siteInfo';
 
 interface JobCardsTabProps {
@@ -68,7 +69,6 @@ export function JobCardsTab({ role, onChanged, onOpenPosForJobCard }: JobCardsTa
 
   const [addPartId, setAddPartId] = useState('');
   const [addPartQty, setAddPartQty] = useState('1');
-  const [partSearch, setPartSearch] = useState('');
   const [editLabor, setEditLabor] = useState('0');
   const [photos, setPhotos] = useState<JobCardPhotoItem[]>([]);
   const [photoType, setPhotoType] = useState<'before' | 'after'>('before');
@@ -580,56 +580,31 @@ export function JobCardsTab({ role, onChanged, onOpenPosForJobCard }: JobCardsTa
                 </h4>
 
                 {!detail.jobCard.invoice_id && (
-                  <div className="mt-2.5 space-y-2">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                      <input
-                        type="text"
-                        value={partSearch}
-                        onChange={(e) => setPartSearch(e.target.value)}
-                        placeholder="Search spare part by name, SKU/code, or brand..."
-                        className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                  <form onSubmit={handleAddPart} className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                    <div className="flex-1">
+                      <PartCombobox
+                        parts={partsCatalog.filter((p) => Number(p.stock_qty) > 0)}
+                        value={addPartId}
+                        placeholder="Select Spare Part from Stock..."
+                        showPrice
+                        onChange={(val) => setAddPartId(val)}
                       />
                     </div>
-                    <form onSubmit={handleAddPart} className="flex flex-col gap-2 sm:flex-row">
-                      <select
-                        required
-                        value={addPartId}
-                        onChange={(e) => setAddPartId(e.target.value)}
-                        className="flex-1 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
-                      >
-                        <option value="">Select Spare Part from Stock...</option>
-                        {partsCatalog
-                          .filter(
-                            (p) =>
-                              Number(p.stock_qty) > 0 &&
-                              (!partSearch.trim() ||
-                                p.name.toLowerCase().includes(partSearch.toLowerCase()) ||
-                                p.code.toLowerCase().includes(partSearch.toLowerCase()) ||
-                                (p.alt_codes || '').toLowerCase().includes(partSearch.toLowerCase()) ||
-                                (p.brand || '').toLowerCase().includes(partSearch.toLowerCase()))
-                          )
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              [{p.code}] {p.name} (Stock: {p.stock_qty} • PKR {Number(p.retail_price).toLocaleString()})
-                            </option>
-                          ))}
-                      </select>
-                      <input
-                        type="number"
-                        min={1}
-                        value={addPartQty}
-                        onChange={(e) => setAddPartQty(e.target.value)}
-                        className="w-20 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
-                      />
-                      <button
-                        type="submit"
-                        className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-cyan-400 hover:bg-slate-700 cursor-pointer"
-                      >
-                        + Add Part
-                      </button>
-                    </form>
-                  </div>
+                    <input
+                      type="number"
+                      min={1}
+                      value={addPartQty}
+                      onChange={(e) => setAddPartQty(e.target.value)}
+                      className="w-20 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!addPartId}
+                      className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-cyan-400 hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      + Add Part
+                    </button>
+                  </form>
                 )}
 
                 <div className="mt-3 space-y-1.5 text-xs">
