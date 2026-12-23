@@ -170,6 +170,8 @@ async function runMigrationsAndSeed() {
       brand TEXT DEFAULT '',
       compatible_vehicle TEXT DEFAULT '',
       rack_location TEXT DEFAULT '',
+      weight_value REAL NOT NULL DEFAULT 0,
+      weight_unit TEXT NOT NULL DEFAULT 'kg',
       purchase_price REAL NOT NULL DEFAULT 0,
       retail_price REAL NOT NULL DEFAULT 0,
       wholesale_price REAL NOT NULL DEFAULT 0,
@@ -291,6 +293,7 @@ async function runMigrationsAndSeed() {
       bill_number TEXT NOT NULL UNIQUE,
       supplier_id INTEGER NOT NULL,
       supplier_name TEXT NOT NULL,
+      total_weight_kg REAL NOT NULL DEFAULT 0,
       total_amount REAL NOT NULL DEFAULT 0,
       paid_amount REAL NOT NULL DEFAULT 0,
       due_amount REAL NOT NULL DEFAULT 0,
@@ -306,6 +309,8 @@ async function runMigrationsAndSeed() {
       part_code TEXT NOT NULL,
       part_name TEXT NOT NULL,
       qty INTEGER NOT NULL,
+      weight_value REAL NOT NULL DEFAULT 0,
+      weight_unit TEXT NOT NULL DEFAULT 'kg',
       unit_cost REAL NOT NULL,
       line_total REAL NOT NULL,
       FOREIGN KEY (purchase_bill_id) REFERENCES purchase_bills(id) ON DELETE CASCADE
@@ -382,6 +387,22 @@ async function runMigrationsAndSeed() {
   ];
 
   await client.batch(statements, 'write');
+
+  // Safe column migrations for existing Turso/SQLite tables
+  const alterStatements = [
+    "ALTER TABLE parts ADD COLUMN weight_value REAL NOT NULL DEFAULT 0",
+    "ALTER TABLE parts ADD COLUMN weight_unit TEXT NOT NULL DEFAULT 'kg'",
+    "ALTER TABLE purchase_bills ADD COLUMN total_weight_kg REAL NOT NULL DEFAULT 0",
+    "ALTER TABLE purchase_items ADD COLUMN weight_value REAL NOT NULL DEFAULT 0",
+    "ALTER TABLE purchase_items ADD COLUMN weight_unit TEXT NOT NULL DEFAULT 'kg'",
+  ];
+  for (const sql of alterStatements) {
+    try {
+      await client.execute(sql);
+    } catch {
+      // Column already exists
+    }
+  }
 
   // Check seed counts in a single batch round-trip
   const [uRes, tRes, pRes, cRes, sRes, stRes] = await client.batch(

@@ -134,6 +134,7 @@ export interface PurchaseBillItem {
   bill_number: string;
   supplier_id: number;
   supplier_name: string;
+  total_weight_kg?: number;
   total_amount: number;
   paid_amount: number;
   due_amount: number;
@@ -226,6 +227,8 @@ export interface PartItem {
   brand: string;
   compatible_vehicle: string;
   rack_location: string;
+  weight_value?: number;
+  weight_unit?: 'kg' | 'g';
   purchase_price?: number;
   retail_price: number;
   wholesale_price: number;

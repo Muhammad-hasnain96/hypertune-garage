@@ -32,6 +32,8 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
     brand: '',
     compatibleVehicle: '',
     rackLocation: '',
+    weightValue: '',
+    weightUnit: 'kg' as 'kg' | 'g',
     purchasePrice: '',
     retailPrice: '',
     wholesalePrice: '',
@@ -79,6 +81,8 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
           brand: form.brand,
           compatibleVehicle: form.compatibleVehicle,
           rackLocation: form.rackLocation,
+          weightValue: Number(form.weightValue) || 0,
+          weightUnit: form.weightUnit,
           purchasePrice: Number(form.purchasePrice) || 0,
           retailPrice: Number(form.retailPrice) || 0,
           wholesalePrice: Number(form.wholesalePrice) || 0,
@@ -92,6 +96,8 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
         brand: '',
         compatibleVehicle: '',
         rackLocation: '',
+        weightValue: '',
+        weightUnit: 'kg',
         purchasePrice: '',
         retailPrice: '',
         wholesalePrice: '',
@@ -190,6 +196,8 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
         brand: 'Toyota OEM',
         compatible_vehicle: 'Toyota Corolla 2015-2024',
         rack_location: 'Rack 1 - Bin A - Shelf 2',
+        weight_value: 1.5,
+        weight_unit: 'kg',
         purchase_price: 6500,
         retail_price: 9200,
         wholesale_price: 8000,
@@ -322,6 +330,26 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
               onChange={(e) => setForm({ ...form, rackLocation: e.target.value })}
               className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
             />
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                step="any"
+                min={0}
+                placeholder="Weight"
+                value={form.weightValue}
+                onChange={(e) => setForm({ ...form, weightValue: e.target.value })}
+                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
+              />
+              <select
+                aria-label="Weight Unit"
+                value={form.weightUnit}
+                onChange={(e) => setForm({ ...form, weightUnit: e.target.value as 'kg' | 'g' })}
+                className="rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs font-bold text-cyan-400 focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+              </select>
+            </div>
             {role === 'owner' && (
               <input
                 type="number"
@@ -424,6 +452,11 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
                   <MapPin className="h-3 w-3 text-cyan-400" />
                   {part.rack_location || 'Unassigned'}
                 </span>
+                {Number(part.weight_value || 0) > 0 && (
+                  <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                    Weight: {part.weight_value} {part.weight_unit || 'kg'}
+                  </span>
+                )}
                 <span>Retail: <strong className="text-white">PKR {Number(part.retail_price).toLocaleString()}</strong></span>
                 <span>Shopkeeper: <strong className="text-cyan-400">PKR {Number(part.wholesale_price).toLocaleString()}</strong></span>
                 {role === 'owner' && part.purchase_price !== undefined && (

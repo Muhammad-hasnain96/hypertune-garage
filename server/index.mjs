@@ -451,6 +451,8 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
     brand = '',
     compatibleVehicle = '',
     rackLocation = '',
+    weightValue = 0,
+    weightUnit = 'kg',
     purchasePrice = 0,
     retailPrice = 0,
     wholesalePrice = 0,
@@ -467,18 +469,22 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
     return res.status(409).json({ error: `Part code ${cleanCode} already exists.` });
   }
 
+  const safeUnit = weightUnit === 'g' ? 'g' : 'kg';
   const safePurchase = req.user.role === 'owner' ? Number(purchasePrice) || 0 : 0;
   const result = await execute(
     `INSERT INTO parts (
       code, name, brand, compatible_vehicle, rack_location,
+      weight_value, weight_unit,
       purchase_price, retail_price, wholesale_price, stock_qty, min_stock_alert
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       cleanCode,
       String(name).trim(),
       String(brand).trim(),
       String(compatibleVehicle).trim(),
       String(rackLocation).trim(),
+      Math.max(0, Number(weightValue) || 0),
+      safeUnit,
       safePurchase,
       Number(retailPrice) || 0,
       Number(wholesalePrice) || 0,
@@ -508,6 +514,8 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
     brand = existing.brand,
     compatibleVehicle = existing.compatible_vehicle,
     rackLocation = existing.rack_location,
+    weightValue = existing.weight_value,
+    weightUnit = existing.weight_unit,
     purchasePrice,
     retailPrice = existing.retail_price,
     wholesalePrice = existing.wholesale_price,
@@ -522,6 +530,7 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
   await execute(
     `UPDATE parts SET
       name = ?, brand = ?, compatible_vehicle = ?, rack_location = ?,
+      weight_value = ?, weight_unit = ?,
       purchase_price = ?, retail_price = ?, wholesale_price = ?, min_stock_alert = ?
      WHERE id = ?`,
     [
@@ -529,6 +538,8 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
       String(brand).trim(),
       String(compatibleVehicle).trim(),
       String(rackLocation).trim(),
+      Math.max(0, Number(weightValue) || 0),
+      weightUnit === 'g' ? 'g' : 'kg',
       nextPurchase,
       Number(retailPrice),
       Number(wholesalePrice),
@@ -649,6 +660,9 @@ app.post('/api/parts/import', requireAuth, requireRole('owner', 'cashier'), asyn
     const brand = String(row.brand || row.Brand || '').trim();
     const compatibleVehicle = String(row.compatible_vehicle || row.Vehicle || row.Car || '').trim();
     const rackLocation = String(row.rack_location || row.Location || row.Rack || '').trim();
+    const weightVal = Math.max(0, Number(row.weight_value || row.weight || row.Weight || 0) || 0);
+    const rawUnit = String(row.weight_unit || row.unit || row.Unit || 'kg').trim().toLowerCase();
+    const weightUnit = rawUnit === 'g' || rawUnit === 'gram' || rawUnit === 'grams' ? 'g' : 'kg';
     const purchasePrice =
       req.user.role === 'owner' ? Number(row.purchase_price || row.Purchase || 0) || 0 : 0;
     const retailPrice = Number(row.retail_price || row.Retail || row.Price || 0) || 0;
@@ -660,6 +674,7 @@ app.post('/api/parts/import', requireAuth, requireRole('owner', 'cashier'), asyn
     if (existing) {
       await execute(
         `UPDATE parts SET name = ?, brand = ?, compatible_vehicle = ?, rack_location = ?,
+         weight_value = ?, weight_unit = ?,
          purchase_price = ?, retail_price = ?, wholesale_price = ?, stock_qty = ?, min_stock_alert = ?
          WHERE id = ?`,
         [
@@ -667,6 +682,8 @@ app.post('/api/parts/import', requireAuth, requireRole('owner', 'cashier'), asyn
           brand,
           compatibleVehicle,
           rackLocation,
+          weightVal,
+          weightUnit,
           req.user.role === 'owner' ? purchasePrice : Number(existing.purchase_price),
           retailPrice,
           wholesalePrice,
@@ -678,9 +695,9 @@ app.post('/api/parts/import', requireAuth, requireRole('owner', 'cashier'), asyn
       updated++;
     } else {
       await execute(
-        `INSERT INTO parts (code, name, brand, compatible_vehicle, rack_location, purchase_price, retail_price, wholesale_price, stock_qty, min_stock_alert)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, name, brand, compatibleVehicle, rackLocation, purchasePrice, retailPrice, wholesalePrice, stockQty, minStockAlert]
+        `INSERT INTO parts (code, name, brand, compatible_vehicle, rack_location, weight_value, weight_unit, purchase_price, retail_price, wholesale_price, stock_qty, min_stock_alert)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [code, name, brand, compatibleVehicle, rackLocation, weightVal, weightUnit, purchasePrice, retailPrice, wholesalePrice, stockQty, minStockAlert]
       );
       inserted++;
     }
@@ -1492,22 +1509,30 @@ app.post('/api/purchases', requireAuth, requireRole('owner', 'cashier'), async (
   const supplier = await queryOne('SELECT * FROM suppliers WHERE id = ?', [Number(supplierId)]);
   if (!supplier) return res.status(404).json({ error: 'Supplier not found.' });
 
-  const resolvedItems = [];
+    const resolvedItems = [];
   for (const raw of items) {
     const part = await queryOne('SELECT * FROM parts WHERE id = ?', [Number(raw.partId)]);
     if (!part) return res.status(404).json({ error: 'Part not found.' });
     const qty = Math.max(1, Math.floor(Number(raw.qty) || 1));
     const unitCost = Math.max(0, Number(raw.unitCost) ?? Number(part.purchase_price));
+    const weightVal = raw.weightValue !== undefined ? Math.max(0, Number(raw.weightValue) || 0) : Number(part.weight_value || 0);
+    const weightUnit = raw.weightUnit === 'g' ? 'g' : (raw.weightUnit === 'kg' ? 'kg' : (part.weight_unit === 'g' ? 'g' : 'kg'));
+    const weightKgTotal = (weightUnit === 'g' ? weightVal / 1000 : weightVal) * qty;
+
     resolvedItems.push({
       part,
       qty,
       unitCost,
+      weightVal,
+      weightUnit,
+      weightKgTotal,
       newRetailPrice: raw.newRetailPrice !== undefined ? Number(raw.newRetailPrice) : Number(part.retail_price),
       lineTotal: qty * unitCost,
     });
   }
 
   const totalAmount = resolvedItems.reduce((s, x) => s + x.lineTotal, 0);
+  const totalWeightKg = Number(resolvedItems.reduce((s, x) => s + x.weightKgTotal, 0).toFixed(3));
   const paid = Math.min(totalAmount, Math.max(0, Number(paidAmount) || 0));
   const due = Math.max(0, totalAmount - paid);
 
@@ -1517,16 +1542,16 @@ app.post('/api/purchases', requireAuth, requireRole('owner', 'cashier'), async (
   }
 
   const pbRes = await execute(
-    `INSERT INTO purchase_bills (bill_number, supplier_id, supplier_name, total_amount, paid_amount, due_amount, notes, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [billNumber, supplier.id, supplier.company || supplier.name, totalAmount, paid, due, String(notes).trim(), req.user.username]
+    `INSERT INTO purchase_bills (bill_number, supplier_id, supplier_name, total_weight_kg, total_amount, paid_amount, due_amount, notes, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [billNumber, supplier.id, supplier.company || supplier.name, totalWeightKg, totalAmount, paid, due, String(notes).trim(), req.user.username]
   );
 
   for (const item of resolvedItems) {
     await execute(
-      `INSERT INTO purchase_items (purchase_bill_id, part_id, part_code, part_name, qty, unit_cost, line_total)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [pbRes.lastInsertRowid, item.part.id, item.part.code, item.part.name, item.qty, item.unitCost, item.lineTotal]
+      `INSERT INTO purchase_items (purchase_bill_id, part_id, part_code, part_name, qty, weight_value, weight_unit, unit_cost, line_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [pbRes.lastInsertRowid, item.part.id, item.part.code, item.part.name, item.qty, item.weightVal, item.weightUnit, item.unitCost, item.lineTotal]
     );
 
     // Auto-increase stock

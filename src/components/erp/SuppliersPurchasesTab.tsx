@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { History, Plus, ShoppingBag, Trash2, Truck, Wallet } from 'lucide-react';
+import { History, Plus, Search, ShoppingBag, Trash2, Truck, Wallet } from 'lucide-react';
 import {
   PartItem,
   PriceHistoryItem,
@@ -20,12 +20,15 @@ interface PurchaseLine {
   code: string;
   name: string;
   qty: number;
+  weightValue: number;
+  weightUnit: 'kg' | 'g';
   unitCost: number;
   newRetailPrice: number;
 }
 
 export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTabProps) {
   const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
+  const [supplierSearch, setSupplierSearch] = useState('');
   const [parts, setParts] = useState<PartItem[]>([]);
   const [bills, setBills] = useState<PurchaseBillItem[]>([]);
   const [priceHistory, setPriceHistory] = useState<PriceHistoryItem[]>([]);
@@ -42,6 +45,8 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
   const [pbSupplierId, setPbSupplierId] = useState('');
   const [pbPartId, setPbPartId] = useState('');
   const [pbQty, setPbQty] = useState('1');
+  const [pbWeight, setPbWeight] = useState('');
+  const [pbWeightUnit, setPbWeightUnit] = useState<'kg' | 'g'>('kg');
   const [pbCost, setPbCost] = useState('');
   const [pbRetail, setPbRetail] = useState('');
   const [pbLines, setPbLines] = useState<PurchaseLine[]>([]);
@@ -121,20 +126,36 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
     const part = parts.find((p) => String(p.id) === pbPartId);
     if (!part) return;
     const qty = Math.max(1, Number(pbQty) || 1);
+    const weightValue = Math.max(0, Number(pbWeight) || 0);
     const unitCost = Number(pbCost) || Number(part.purchase_price ?? 0);
     const newRetail = Number(pbRetail) || Number(part.retail_price);
 
     setPbLines((prev) => [
       ...prev,
-      { partId: part.id, code: part.code, name: part.name, qty, unitCost, newRetailPrice: newRetail },
+      {
+        partId: part.id,
+        code: part.code,
+        name: part.name,
+        qty,
+        weightValue,
+        weightUnit: pbWeightUnit,
+        unitCost,
+        newRetailPrice: newRetail,
+      },
     ]);
     setPbPartId('');
     setPbQty('1');
+    setPbWeight('');
+    setPbWeightUnit('kg');
     setPbCost('');
     setPbRetail('');
   };
 
   const pbTotal = pbLines.reduce((s, l) => s + l.qty * l.unitCost, 0);
+  const pbTotalWeightKg = pbLines.reduce(
+    (s, l) => s + (l.weightUnit === 'g' ? l.weightValue / 1000 : l.weightValue) * l.qty,
+    0
+  );
 
   const handleCreatePurchaseBill = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,7 +219,7 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
           </select>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-7">
           <select
             value={pbPartId}
             onChange={(e) => {
@@ -207,6 +228,8 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
               if (p) {
                 setPbCost(String(p.purchase_price ?? 0));
                 setPbRetail(String(p.retail_price));
+                setPbWeight(p.weight_value ? String(p.weight_value) : '');
+                setPbWeightUnit(p.weight_unit === 'g' ? 'g' : 'kg');
               }
             }}
             className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white sm:col-span-2"
@@ -226,6 +249,26 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
             onChange={(e) => setPbQty(e.target.value)}
             className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
           />
+          <div className="flex gap-1">
+            <input
+              type="number"
+              step="any"
+              min={0}
+              placeholder="Weight"
+              value={pbWeight}
+              onChange={(e) => setPbWeight(e.target.value)}
+              className="w-full rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs text-white"
+            />
+            <select
+              aria-label="Item Weight Unit"
+              value={pbWeightUnit}
+              onChange={(e) => setPbWeightUnit(e.target.value as 'kg' | 'g')}
+              className="rounded-xl border border-slate-800 bg-slate-900 px-2 py-2 text-xs font-bold text-cyan-400"
+            >
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+            </select>
+          </div>
           <input
             type="number"
             min={0}
@@ -256,7 +299,8 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
             {pbLines.map((l, idx) => (
               <div key={`${l.partId}-${idx}`} className="flex items-center justify-between rounded-xl bg-slate-900 px-3 py-2">
                 <span>
-                  <strong className="text-cyan-400">{l.code}</strong> — {l.name} ({l.qty} × PKR {l.unitCost.toLocaleString()})
+                  <strong className="text-cyan-400">{l.code}</strong> — {l.name} ({l.qty} × PKR {l.unitCost.toLocaleString()}
+                  {l.weightValue > 0 ? ` • ${l.weightValue} ${l.weightUnit}/pc` : ''})
                 </span>
                 <div className="flex items-center gap-3">
                   <strong className="text-white">PKR {(l.qty * l.unitCost).toLocaleString()}</strong>
@@ -271,8 +315,11 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
               </div>
             ))}
             <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-sm font-extrabold text-cyan-400">
-                Bill Total: PKR {pbTotal.toLocaleString()}
+              <div className="flex flex-wrap items-center gap-4 text-sm font-extrabold">
+                <span className="text-cyan-400">Bill Total: PKR {pbTotal.toLocaleString()}</span>
+                {pbTotalWeightKg > 0 && (
+                  <span className="text-amber-400">Total Weight: {pbTotalWeightKg.toFixed(2)} kg</span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -348,8 +395,29 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
             </form>
           )}
 
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <input
+              type="text"
+              value={supplierSearch}
+              onChange={(e) => setSupplierSearch(e.target.value)}
+              placeholder="Search supplier by name, company, or phone..."
+              className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
+
           <div className="space-y-2">
-            {suppliers.map((s) => (
+            {suppliers
+              .filter((s) => {
+                const sq = supplierSearch.trim().toLowerCase();
+                if (!sq) return true;
+                return (
+                  s.name.toLowerCase().includes(sq) ||
+                  (s.company || '').toLowerCase().includes(sq) ||
+                  s.phone.toLowerCase().includes(sq)
+                );
+              })
+              .map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -431,6 +499,9 @@ export function SuppliersPurchasesTab({ role, onChanged }: SuppliersPurchasesTab
                 <div key={b.id} className="flex justify-between rounded-xl bg-slate-900/60 px-3 py-2">
                   <span>
                     <strong className="font-mono text-cyan-400">{b.bill_number}</strong> • {b.supplier_name}
+                    {Number(b.total_weight_kg || 0) > 0 && (
+                      <span className="ml-2 text-amber-400">({Number(b.total_weight_kg).toFixed(2)} kg)</span>
+                    )}
                   </span>
                   <span className="font-bold text-white">PKR {Number(b.total_amount).toLocaleString()}</span>
                 </div>
