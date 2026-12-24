@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { PartItem, StockMovement, UserRole, erpFetch } from './ErpTypes';
+import { PartItem, StockMovement, UserRole, erpFetch, findMatchedOeNumber } from './ErpTypes';
 import { QrLabelModal } from './QrLabelModal';
 
 interface InventoryTabProps {
@@ -34,6 +34,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
     brand: '',
     compatibleVehicle: '',
     rackLocation: '',
+    altCodes: '',
     weightValue: '',
     weightUnit: 'kg' as 'kg' | 'g' | 'L',
     purchasePrice: '',
@@ -98,6 +99,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
           brand: form.brand,
           compatibleVehicle: form.compatibleVehicle,
           rackLocation: form.rackLocation,
+          altCodes: form.altCodes,
           weightValue: Number(form.weightValue) || 0,
           weightUnit: form.weightUnit,
           purchasePrice: Number(form.purchasePrice) || 0,
@@ -113,6 +115,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
         brand: '',
         compatibleVehicle: '',
         rackLocation: '',
+        altCodes: '',
         weightValue: '',
         weightUnit: 'kg',
         purchasePrice: '',
@@ -459,6 +462,18 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
               className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
             />
           </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+              OE / Replacement Part Numbers (Supersession — paste multiple separated by comma or new line)
+            </label>
+            <textarea
+              rows={2}
+              placeholder="e.g. 34 10 6 882 418, 34 10 6 884 492, 6 860 019..."
+              value={form.altCodes}
+              onChange={(e) => setForm({ ...form, altCodes: e.target.value })}
+              className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -481,6 +496,7 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {parts.map((part) => {
           const isLow = Number(part.stock_qty) <= Number(part.min_stock_alert);
+          const matchedOe = findMatchedOeNumber(part, q);
           return (
             <div
               key={part.id}
@@ -490,6 +506,12 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
                   : 'border-slate-800 bg-[#070b12]'
               }`}
             >
+              {matchedOe && (
+                <div className="mb-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-300">
+                  Replacement Match: <span className="font-mono text-white">{matchedOe}</span> → In Stock as{' '}
+                  <span className="font-mono text-cyan-300">[{part.code}]</span> (Qty: {part.stock_qty})
+                </div>
+              )}
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -506,8 +528,8 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
                     {part.brand || 'OEM'} • {part.compatible_vehicle || 'Universal'}
                   </p>
                   {part.alt_codes && (
-                    <p className="mt-0.5 text-[10px] text-slate-500">
-                      Old SKUs: <span className="font-mono text-slate-400">{part.alt_codes}</span>
+                    <p className="mt-1 line-clamp-2 text-[10px] text-slate-500" title={part.alt_codes}>
+                      OE / Replacement #s: <span className="font-mono text-slate-400">{part.alt_codes}</span>
                     </p>
                   )}
                 </div>
@@ -600,25 +622,27 @@ export function InventoryTab({ role, onChanged }: InventoryTabProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Current Part Code / SKU *</label>
-                <input
-                  required
-                  value={editForm.code}
-                  onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-400">Old / Alternate SKUs (auto-saved)</label>
-                <input
-                  placeholder="e.g. OLD-SKU-1, OLD-SKU-2"
-                  value={editForm.altCodes}
-                  onChange={(e) => setEditForm({ ...editForm, altCodes: e.target.value })}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-400">Current Part Code / SKU *</label>
+              <input
+                required
+                value={editForm.code}
+                onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
+                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                OE / Replacement Part Numbers (comma or new line)
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g. 34 10 6 882 418, 34 10 6 884 492..."
+                value={editForm.altCodes}
+                onChange={(e) => setEditForm({ ...editForm, altCodes: e.target.value })}
+                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-white"
+              />
             </div>
 
             <div>

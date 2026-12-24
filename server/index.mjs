@@ -429,11 +429,14 @@ app.get('/api/parts', requireAuth, async (req, res) => {
 
   let rows = await queryAll('SELECT * FROM parts ORDER BY id DESC');
   if (q) {
+    const qNorm = q.replace(/\s+/g, '');
     rows = rows.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.code.toLowerCase().includes(q) ||
+        p.code.toLowerCase().replace(/\s+/g, '').includes(qNorm) ||
         (p.alt_codes || '').toLowerCase().includes(q) ||
+        (p.alt_codes || '').toLowerCase().replace(/\s+/g, '').includes(qNorm) ||
         (p.brand || '').toLowerCase().includes(q) ||
         (p.compatible_vehicle || '').toLowerCase().includes(q) ||
         (p.rack_location || '').toLowerCase().includes(q)
@@ -471,6 +474,12 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
     return res.status(409).json({ error: `Part code ${cleanCode} already exists.` });
   }
 
+  const normalizedAltCodes = String(altCodes)
+    .split(/[\n,;]+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean)
+    .join(', ');
+
   const safeUnit = weightUnit === 'g' ? 'g' : weightUnit === 'L' ? 'L' : 'kg';
   const safePurchase = req.user.role === 'owner' ? Number(purchasePrice) || 0 : 0;
   const result = await execute(
@@ -485,7 +494,7 @@ app.post('/api/parts', requireAuth, requireRole('owner', 'cashier'), async (req,
       String(brand).trim(),
       String(compatibleVehicle).trim(),
       String(rackLocation).trim(),
-      String(altCodes).trim().toUpperCase(),
+      normalizedAltCodes,
       Math.max(0, Number(weightValue) || 0),
       safeUnit,
       safePurchase,
@@ -536,7 +545,14 @@ app.patch('/api/parts/:id', requireAuth, requireRole('owner', 'cashier'), async 
   }
 
   // Auto-preserve old SKU in alt_codes when SKU changes
-  let nextAltCodes = altCodes !== undefined ? String(altCodes).trim().toUpperCase() : String(existing.alt_codes || '');
+  let nextAltCodes =
+    altCodes !== undefined
+      ? String(altCodes)
+          .split(/[\n,;]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+          .join(', ')
+      : String(existing.alt_codes || '');
   if (nextCode !== existing.code) {
     const list = nextAltCodes.split(',').map((s) => s.trim()).filter(Boolean);
     if (!list.includes(existing.code)) list.push(existing.code);

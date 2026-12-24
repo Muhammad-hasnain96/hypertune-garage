@@ -6,6 +6,8 @@ import {
   JobCardItem,
   PartItem,
   erpFetch,
+  findMatchedOeNumber,
+  normalizeSkuText,
 } from './ErpTypes';
 import { InvoicePrintModal } from './InvoicePrintModal';
 
@@ -222,8 +224,8 @@ export function PosBillingTab({
       Number(p.stock_qty) > 0 &&
       (!partSearch.trim() ||
         p.name.toLowerCase().includes(partSearch.toLowerCase()) ||
-        p.code.toLowerCase().includes(partSearch.toLowerCase()) ||
-        (p.alt_codes || '').toLowerCase().includes(partSearch.toLowerCase()))
+        normalizeSkuText(p.code).includes(normalizeSkuText(partSearch)) ||
+        normalizeSkuText(p.alt_codes || '').includes(normalizeSkuText(partSearch)))
   );
 
   return (
@@ -332,6 +334,7 @@ export function PosBillingTab({
                 {filteredParts.map((p) => {
                   const price =
                     selectedCustomer?.type === 'shopkeeper' ? p.wholesale_price : p.retail_price;
+                  const matchedOe = findMatchedOeNumber(p, partSearch);
                   return (
                     <button
                       key={p.id}
@@ -344,6 +347,11 @@ export function PosBillingTab({
                         <span className="text-slate-400">Stock: {p.stock_qty}</span>
                       </div>
                       <p className="mt-0.5 truncate text-xs font-bold text-white">{p.name}</p>
+                      {matchedOe && (
+                        <p className="truncate text-[10px] font-bold text-emerald-400">
+                          ↳ OE Match: {matchedOe}
+                        </p>
+                      )}
                       <p className="text-[11px] font-semibold text-emerald-400">
                         PKR {Number(price).toLocaleString()}
                       </p>

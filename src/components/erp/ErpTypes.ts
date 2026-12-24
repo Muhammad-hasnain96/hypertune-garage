@@ -312,3 +312,18 @@ export async function erpFetch<T = unknown>(url: string, options: RequestInit = 
   }
   return data as T;
 }
+
+export function normalizeSkuText(val: string): string {
+  return val.replace(/\s+/g, '').toLowerCase();
+}
+
+export function findMatchedOeNumber(part: PartItem, query: string): string | null {
+  const qNorm = normalizeSkuText(query);
+  if (!qNorm || qNorm.length < 2) return null;
+  if (normalizeSkuText(part.code).includes(qNorm)) return null;
+  const list = (part.alt_codes || '')
+    .split(/[\n,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.find((oe) => normalizeSkuText(oe).includes(qNorm)) || null;
+}

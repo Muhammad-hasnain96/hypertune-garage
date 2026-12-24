@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
-import { PartItem } from './ErpTypes';
+import { PartItem, findMatchedOeNumber, normalizeSkuText } from './ErpTypes';
 
 interface PartComboboxProps {
   parts: PartItem[];
@@ -29,12 +29,13 @@ export function PartCombobox({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const qNorm = normalizeSkuText(query);
     if (!q) return parts;
     return parts.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        p.code.toLowerCase().includes(q) ||
-        (p.alt_codes || '').toLowerCase().includes(q) ||
+        normalizeSkuText(p.code).includes(qNorm) ||
+        normalizeSkuText(p.alt_codes || '').includes(qNorm) ||
         (p.brand || '').toLowerCase().includes(q)
     );
   }, [parts, query]);
@@ -112,6 +113,7 @@ export function PartCombobox({
             ) : (
               filtered.map((p) => {
                 const isSelected = String(p.id) === value;
+                const matchedOe = findMatchedOeNumber(p, query);
                 return (
                   <button
                     key={p.id}
@@ -130,10 +132,16 @@ export function PartCombobox({
                       <p className="truncate font-semibold">
                         <span className="font-mono text-cyan-400">[{p.code}]</span> {p.name}
                       </p>
-                      <p className="truncate text-[10px] text-slate-400">
-                        {p.brand || 'OEM'}
-                        {p.alt_codes ? ` • Old SKUs: ${p.alt_codes}` : ''}
-                      </p>
+                      {matchedOe ? (
+                        <p className="truncate text-[10px] font-bold text-emerald-400">
+                          ↳ Matches OE: {matchedOe} → Stock [{p.code}]
+                        </p>
+                      ) : (
+                        <p className="truncate text-[10px] text-slate-400">
+                          {p.brand || 'OEM'}
+                          {p.alt_codes ? ` • OE #s: ${p.alt_codes}` : ''}
+                        </p>
+                      )}
                     </div>
                     <div className="shrink-0 text-right text-[11px]">
                       <span className="font-bold text-emerald-400">Qty: {p.stock_qty}</span>
